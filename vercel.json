@@ -36,6 +36,10 @@
     { "source": "/api/v1/plans", "destination": "/api/console?op=plans" },
     { "source": "/api/v1/account", "destination": "/api/console?op=account" },
     { "source": "/api/v1/ledger", "destination": "/api/console?op=ledger" },
+    { "source": "/api/v1/authors/:code", "destination": "/api/v1/authors?id=:code" },
+    { "source": "/api/v1/faces/:fid", "destination": "/api/v1/faces?id=:fid" },
+    { "source": "/api/v1/books/:id", "destination": "/api/v1/books?id=:id" },
+    { "source": "/api/v1/publishers/:code", "destination": "/api/v1/publishers?id=:code" },
     { "source": "/api/(.*)", "destination": "/api" }
   ]
 }
