@@ -22,9 +22,7 @@
       </div>
 
       <div class="ad-stats-row ad-stats-typed">
-        <span>释文：玺印 {{ typedNumber('seals_with_transcription') }} / 印面 {{ typedNumber('faces_with_transcription') }}</span>
-        <span>印名：玺印 {{ typedNumber('seals_with_seal_name') }} / 印面 {{ typedNumber('faces_with_seal_name') }}</span>
-        <span>作者：玺印 {{ typedNumber('seals_with_author') }}</span>
+        <span v-for="s in typedShares" :key="s.label">{{ s.label }} {{ s.n }}（{{ s.p }}）</span>
       </div>
 
       <div class="ad-stats-foot">数据统计截至 {{ statsDate }}，每周更新</div>
@@ -124,11 +122,34 @@ function statsNumber(key) {
   return fmt(fields ? fields[key] : null)
 }
 
-/** 五个「已录入」计数（`data.typed`）。 */
-function typedNumber(key) {
-  const typed = stats.value ? stats.value.typed : null
-  return fmt(typed ? typed[key] : null)
+/**
+ * 四条「充实度」合并口径之一（玺印 + 印面 合计）：返回 `{ n, p }`。
+ *  n ＝ 两条 typed 相加（千分位），p ＝ n / (seals + faces) 四舍五入整数百分比。
+ *  任一加数不是数（缺键 / null / loading）⇒ n 与 p 都给 '—' 占位，不报错。
+ *  全部读数取自接口回包 `data.typed` 与 `data.fields`，本函数不写死任何数字。
+ */
+function typedShare(sealKey, faceKey) {
+  const data = stats.value
+  const typed = data ? data.typed : null
+  const fields = data ? data.fields : null
+  const a = typed ? typed[sealKey] : null
+  const b = typed ? typed[faceKey] : null
+  const total =
+    fields && typeof fields.seals === 'number' && typeof fields.faces === 'number'
+      ? fields.seals + fields.faces
+      : null
+  if (typeof a !== 'number' || typeof b !== 'number' || !total) return { n: '—', p: '—' }
+  const n = a + b
+  return { n: fmt(n), p: `${Math.round((n / total) * 100)}%` }
 }
+
+/** 卡片第二行四条合并口径（释文 / 印名 / 作者 / 朝代），顺序固定。 */
+const typedShares = computed(() => [
+  { label: '释文', ...typedShare('seals_with_transcription', 'faces_with_transcription') },
+  { label: '印名', ...typedShare('seals_with_seal_name', 'faces_with_seal_name') },
+  { label: '作者', ...typedShare('seals_with_author', 'faces_with_author') },
+  { label: '朝代', ...typedShare('seals_with_dynasty', 'faces_with_dynasty') }
+])
 
 /** 统计时点日期段（`generated_at` 的 YYYY-MM-DD，UTC 段原样截取；缺 ⇒ '—'）。 */
 const statsDate = computed(() => {

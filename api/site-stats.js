@@ -21,9 +21,13 @@
  *   - `generated_at` 本次统计时刻的 ISO 字符串（UTC）
  *   - `fields`       六个规模数：seals / faces / persons / books / publishers / images
  *                    （xiai_seals / xiai_faces / xiai_persons / xiai_books / xiai_publishers / xiai_images 的 count）
- *   - `typed`        五个「已录入」计数（字段非空：存在且不为 null / 空串 / 空数组）：
+ *   - `typed`        八个「已录入」计数（字段非空：存在且不为 null / 空串 / 空数组）：
  *                    seals_with_seal_name / seals_with_transcription / seals_with_author /
- *                    faces_with_seal_name / faces_with_transcription
+ *                    seals_with_dynasty /
+ *                    faces_with_seal_name / faces_with_transcription / faces_with_author /
+ *                    faces_with_dynasty
+ *                    （释文 / 作者实际基本都录在印面里，故玺印侧计数普遍是短板；卡片第二行
+ *                     按「玺印 + 印面」合并口径渲染，不逐集合拆开 —— 见 ApiDocsPage.vue）
  *   - `dynasty_values` 朝代值域条数（15 类契约口径，见 `_lib/dynasty-contract.js`）
  */
 import { getDb, invalidateDb, isCloudBaseConfigured } from './_lib/cloudbase.js'
@@ -57,8 +61,11 @@ const TYPED_SOURCES = Object.freeze([
   { key: 'seals_with_seal_name', collection: 'xiai_seals', field: 'seal_name' },
   { key: 'seals_with_transcription', collection: 'xiai_seals', field: 'transcription' },
   { key: 'seals_with_author', collection: 'xiai_seals', field: 'author' },
+  { key: 'seals_with_dynasty', collection: 'xiai_seals', field: 'dynasty' },
   { key: 'faces_with_seal_name', collection: 'xiai_faces', field: 'seal_name' },
-  { key: 'faces_with_transcription', collection: 'xiai_faces', field: 'transcription' }
+  { key: 'faces_with_transcription', collection: 'xiai_faces', field: 'transcription' },
+  { key: 'faces_with_author', collection: 'xiai_faces', field: 'author' },
+  { key: 'faces_with_dynasty', collection: 'xiai_faces', field: 'dynasty' }
 ])
 
 /* ── 响应（信封同 respond.js；只有 Cache-Control 例外） ────────────── */
@@ -139,7 +146,7 @@ async function countWhere(db, collection, field) {
 }
 
 /**
- * 一次统计：六集合规模数 + 五项非空计数并行（每条都是集群端 count，各带自己的有界重试）。
+ * 一次统计：六集合规模数 + 八项非空计数并行（每条都是集群端 count，各带自己的有界重试）。
  * `generated_at` 在**全部计数完成后**取时刻（＝这批读数的统计时点）。
  */
 async function readStats(db) {
