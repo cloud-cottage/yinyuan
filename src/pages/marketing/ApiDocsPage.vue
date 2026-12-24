@@ -28,6 +28,13 @@
       <div class="ad-stats-foot">数据统计截至 {{ statsDate }}，每周更新</div>
     </div>
 
+    <!--
+      随机一印卡片（Kevin 2026-12-24 需求）：hero 区与统计卡同容器并排语义（块级上下自然排布，
+      窄屏自动堆叠）。取数、加载 / 失败三态全部封装在组件内（失败 ⇒ 整卡静默不渲染，
+      与上方统计卡同口径），本页不改 `apidocBlocks` 渲染与已有卡片逻辑。
+    -->
+    <SealRandomCard />
+
     <template v-for="(b, i) in apidocBlocks" :key="i">
       <h1 v-if="b.type === 'h1'" class="ad-h1">{{ b.t }}</h1>
 
@@ -93,6 +100,7 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { apidocBlocks } from '@/config/apidoc.js'
 import { getSiteStats } from '@/data/api/siteStats.js'
+import SealRandomCard from '@/components/SealRandomCard.vue'
 
 /** 行内片段 → 节点：{ t } 纯文本 · { c } 行内代码 · { b } 加粗。 */
 const Parts = (props) =>
