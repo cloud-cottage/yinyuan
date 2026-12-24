@@ -1,6 +1,9 @@
 /**
  * /api/site-stats —— 站点规模与充实度统计（**公开只读**，供营销入口 `/docs` 顶部小卡片）。
  *
+ * ★ 双入口职责：本文件同时是 `/api/seal-image` 的分发入口（Hobby 单部署 12 函数上限，
+ *   见 `vercel.json` 的 `/api/seal-image` → `/api/site-stats?__op=seal-image` rewrite 与文件末尾分发层）。
+ *
  * ★ 公开面：**不鉴权、不参与限流**（Kevin 2026-12-24 裁定），docs 页可直拉。
  * ★ 缓存口径（本仓唯一例外）：`/api/v1/*` 一律 `Cache-Control: no-store` 的红线**不变**；
  *   本端点 200 面改发**边缘周更** `public, s-maxage=604800, stale-while-revalidate=86400`
@@ -36,6 +39,7 @@ import { DYNASTY_CONTRACT_SIZE } from './_lib/dynasty-contract.js'
 import { countDocs } from './_lib/dataset.js'
 import { MESSAGES, NotConfiguredError, REASONS } from './_lib/respond.js'
 import { READ_DEADLINE_MS, describeError, isTransientError, withDeadline, withTransientRetry } from './_lib/resilience.js'
+import { createSealImageHandler } from './_lib/ops/sealImage.js'
 
 /**
  * 200 面的边缘缓存指令（7 天边缘周更 + 1 天 stale-while-revalidate）。
@@ -207,4 +211,30 @@ export function createSiteStatsHandler(options = {}) {
   }
 }
 
-export default createSiteStatsHandler()
+/* ── 分发层（只在 default 导出这一层；`createSiteStatsHandler` 保持原样可直调） ──
+ *
+ * ★ 为什么有这层：Vercel Hobby 单部署限 12 个 Serverless Function，
+ *   `/api/seal-image` 以 rewrite 并入本入口（见 `vercel.json`：
+ *   `/api/seal-image` → `/api/site-stats?__op=seal-image`）。
+ * ★ `__op` 只在本层读一次：恰为 `seal-image` ⇒ 转印章缩图 handler；
+ *   其余任何值（含缺失 / 空）⇒ 逐字走原 site-stats 逻辑。
+ *   site-stats 侧**完全不感知** `__op`：它只读 method 与 path（`describePath`
+ *   已按 `?` 截断，不读 query），故不进其校验、日志与业务，回包键面不变。
+ * ★ URL query 两形态都兼容：rewrite 目标 query 与原请求 query 由平台合并成
+ *   一串（`?__op=seal-image&seal=AAAAB&w=440`）；直接带 `__op` 打本入口亦同。
+ *   sealImage handler 自己按 `req.url` 解析 `seal` / `asset` / `w`，对 `__op` 不读。
+ */
+const siteStatsHandler = createSiteStatsHandler()
+const sealImageHandler = createSealImageHandler()
+
+function isSealImageOp(req) {
+  const url = req && typeof req.url === 'string' ? req.url : ''
+  const queryAt = url.indexOf('?')
+  if (queryAt === -1) return false
+  return new URLSearchParams(url.slice(queryAt + 1)).get('__op') === 'seal-image'
+}
+
+export default function handler(req, res) {
+  if (isSealImageOp(req)) return sealImageHandler(req, res)
+  return siteStatsHandler(req, res)
+}

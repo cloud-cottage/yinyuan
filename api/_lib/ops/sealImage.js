@@ -25,9 +25,9 @@
  *   （有界重试 + 死句柄作废 + 逐操作计时，与 `dataset.js::runRead` 同口径）。
  */
 import tcb from '@cloudbase/node-sdk'
-import { cbConfig, getDb, invalidateDb, isCloudBaseConfigured } from './_lib/cloudbase.js'
-import { CORS_ALLOW_ORIGIN, handlePreflight } from './_lib/cors.js'
-import { MESSAGES, NotConfiguredError, REASONS } from './_lib/respond.js'
+import { cbConfig, getDb, invalidateDb, isCloudBaseConfigured } from '../cloudbase.js'
+import { CORS_ALLOW_ORIGIN, handlePreflight } from '../cors.js'
+import { MESSAGES, NotConfiguredError, REASONS } from '../respond.js'
 import {
   CB_REQUEST_TIMEOUT_MS,
   READ_DEADLINE_MS,
@@ -35,7 +35,7 @@ import {
   isTransientError,
   withDeadline,
   withTransientRetry
-} from './_lib/resilience.js'
+} from '../resilience.js'
 
 /* ── 常量（前缀区） ─────────────────────────────────────────────── */
 
