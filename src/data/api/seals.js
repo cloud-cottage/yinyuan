@@ -8,24 +8,34 @@
  *   401、请求根本不发，未登录访客只看到「读取失败」）。
  *
  * 端点（`/seals/{id}` 由 vercel.json rewrite 折成 `?id=`，URL 形态对外可用）：
- *   GET /api/v1/seals?limit=&offset=   200 `{ ok:true, data:{ items:[Seal], total, limit, offset } }`
+ *   GET /api/v1/seals?limit=&offset=&with_total=1
+ *                                      200 `{ ok:true, data:{ items:[Seal], limit, next_cursor,
+ *                                            has_more, total } }`（`total` 仅 `with_total=1` 时下发）
  *   GET /api/v1/seals/{id}             200 `{ ok:true, data:{…Seal} }`
  *   400 INVALID_PARAM / 404 NOT_FOUND「玺印条目不存在。」/ 405 / 503 NOT_CONFIGURED
  *
+ * ★ 查询参数严格白名单：未知参数一律 400 ⇒ 本层只发 `limit` / `offset` / `with_total=1`
+ *   （三者都在白名单内）。**不得**再拼任何白名单外参数。
+ *
  * ★ 分页参数映射（页面契约不变）：页面传 `{page,pageSize}` ⇒ 本层换算
  *   `offset=(page-1)*pageSize`、`limit=pageSize`；服务端 `limit` 缺省 50、上限 200
- *   （超出**截断不报错**）⇒ 以**响应里的** `limit/offset/total` 为准回给页面。
+ *   （超出**截断不报错**）⇒ 以**响应里的** `limit` 为准回给页面，`offset` 用本次请求值
+ *   （新回包 data 只有 `items/limit/next_cursor/has_more[, total]`，**不再回 offset**）。
  *   服务端不回 `page/pageSize/totalPages`，由本层按响应读数回算（与 mock 分页信封同形，
  *   D2 护栏：`{items,total,page,pageSize,totalPages}`，不得为裸数组）。
  *
- * ★ 页面筛选（`{keyword,dynasty,material,sealType}`）：服务端本端点**只接受分页参数**
- *   （`parsePaging`），没有关键词 / 朝代 / 材质 / 类型的查询能力 ⇒ 本层**丢弃**
- *   （「形状不支持就丢弃、不透传」纪律，与 `ledger.js` 同口径），不做客户端半量过滤
- *   （只对当页过滤会给出错误的总数）。待服务端支持同义参数后在此层补映射（页面零改动）。
+ * ★ 页面筛选（`{keyword,dynasty,material,sealType}`）：服务端本端点只支持 `dynasty` /
+ *   `seal_type` 两个等值筛选项，且本层入参口径（自由文本 keyword / material 等）与之不同义
+ *   ⇒ 本层**丢弃**（「形状不支持就丢弃、不透传」纪律，与 `ledger.js` 同口径），不做客户端
+ *   半量过滤（只对当页过滤会给出错误的总数）。待服务端支持同义参数后在此层补映射（页面零改动）。
  *
- * ★ 字段面：服务端已按契约名投影（`sealId` / `sealName` / … / `assets[].assetId`），空值
- *   如实（`""` / `null`，库内 `seal_name` / `transcription` 各仅 2/79 非空）；本层逐字段
- *   白名单化透传，**不造字段、不补默认值**。`id` 与 `sealId` 同值（服务端口径，保留）。
+ * ★ 字段面（★ B2b 新标准：`fc0c759` 起线格式由 camelCase 整体换到 **snake_case**）：
+ *   服务端 item 17 键封闭 `id / seal_code / seal_name / transcription / dynasty / author /
+ *   material / shape / seal_type / seal_style / size_mm / bbox / rights_status /
+ *   review_status / created_at / updated_at / assets`，`assets[]` 每元素 5 键封闭
+ *   `asset_id / kind / seq / width / height`。空值如实（`""` / `[]` / `null`）。
+ *   本层只做**线格式改名**（snake → 对外 camel）与逐字段白名单透传，**不造字段、不补默认值**；
+ *   对外内部模型与 mock 契约一字不改。`id` 与 `sealId` 同值（服务端只下发 `id`，本层两字段同取）。
  * ============================================================================
  */
 import { request } from './auth.js'
@@ -75,12 +85,12 @@ export function pagingOf(page = {}) {
 }
 
 /**
- * 单个影像资源白名单（服务端投影：`{assetId,kind,seq,width,height}`；尺寸命不中 ⇒ null）。
- * 缺 `assetId` ⇒ null（调用方过滤；**不造 ID**）。
+ * 单个影像资源白名单（线格式 `{asset_id,kind,seq,width,height}`；尺寸命不中 ⇒ null）。
+ * 对外仍输出 `assetId`。缺 `asset_id` ⇒ null（调用方过滤；**不造 ID**）。
  */
 export function normalizeAsset(raw) {
   if (!raw || typeof raw !== 'object') return null
-  const assetId = stringOrNull(raw.assetId)
+  const assetId = stringOrNull(raw.asset_id)
   if (assetId === null) return null
   return {
     assetId,
@@ -92,29 +102,31 @@ export function normalizeAsset(raw) {
 }
 
 /**
- * 玺印条目白名单投影（字段逐一显式化；服务端没有的字段不造，缺 ⇒ null / []，如实）。
- * 结构不符（非对象）⇒ null，由调用方决定空态 / 失败面。
+ * 玺印条目白名单投影（线格式 snake_case → 对外 camelCase；字段逐一显式化）。
+ * 服务端没有的字段不造，缺 ⇒ null / []，如实。结构不符（非对象）⇒ null，由调用方决定空态 / 失败面。
  */
 export function normalizeSeal(raw) {
   if (!raw || typeof raw !== 'object') return null
+  const id = stringOrNull(raw.id)
   return {
-    id: stringOrNull(raw.id),
-    sealId: stringOrNull(raw.sealId),
-    sealCode: stringOrNull(raw.sealCode),
-    sealName: stringOrNull(raw.sealName),
+    id,
+    /** 服务端新标准只下发 `id`（无 `sealId` 别名）⇒ 同值取用。 */
+    sealId: id,
+    sealCode: stringOrNull(raw.seal_code),
+    sealName: stringOrNull(raw.seal_name),
     transcription: stringOrNull(raw.transcription),
     dynasty: stringOrNull(raw.dynasty),
     author: stringOrNull(raw.author),
     material: stringOrNull(raw.material),
     shape: stringOrNull(raw.shape),
-    sealType: stringOrNull(raw.sealType),
-    sealStyle: stringOrNull(raw.sealStyle),
-    sizeMm: raw.sizeMm && typeof raw.sizeMm === 'object' ? { ...raw.sizeMm } : null,
+    sealType: stringOrNull(raw.seal_type),
+    sealStyle: stringOrNull(raw.seal_style),
+    sizeMm: raw.size_mm && typeof raw.size_mm === 'object' ? { ...raw.size_mm } : null,
     bbox: raw.bbox && typeof raw.bbox === 'object' ? { ...raw.bbox } : null,
-    rightsStatus: stringOrNull(raw.rightsStatus),
-    reviewStatus: stringOrNull(raw.reviewStatus),
-    createdAt: stringOrNull(raw.createdAt),
-    updatedAt: stringOrNull(raw.updatedAt),
+    rightsStatus: stringOrNull(raw.rights_status),
+    reviewStatus: stringOrNull(raw.review_status),
+    createdAt: stringOrNull(raw.created_at),
+    updatedAt: stringOrNull(raw.updated_at),
     assets: Array.isArray(raw.assets) ? raw.assets.map(normalizeAsset).filter(Boolean) : [],
   }
 }
@@ -130,14 +142,20 @@ export function normalizeSeal(raw) {
  */
 export async function listSeals(_filter = {}, page = {}, options = {}) {
   const { limit, offset } = pagingOf(page)
-  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  // 严格白名单：只发 limit / offset / with_total=1（三者均在 LIST_ALLOWED_PARAMS 内）。
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    with_total: '1',
+  })
   const { payload } = await request(`${SEALS_PATH}?${query.toString()}`, {
     method: 'GET', authed: false, ...options,
   })
   const data = (payload && payload.data) || {}
   const items = Array.isArray(data.items) ? data.items.map(normalizeSeal).filter(Boolean) : []
   const servedLimit = intOrZero(data.limit) || limit
-  const servedOffset = Number.isFinite(Number(data.offset)) ? intOrZero(data.offset) : offset
+  // 新回包 data 只有 `items/limit/next_cursor/has_more[, total]`，**不再回 offset** ⇒ 用本次请求值。
+  const servedOffset = offset
   const total = intOrZero(data.total)
   return {
     items,
