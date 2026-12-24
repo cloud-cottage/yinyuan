@@ -65,8 +65,11 @@ export function normalizeSiteStats(raw) {
       seals_with_seal_name: numberOrNull(typed.seals_with_seal_name),
       seals_with_transcription: numberOrNull(typed.seals_with_transcription),
       seals_with_author: numberOrNull(typed.seals_with_author),
+      seals_with_dynasty: numberOrNull(typed.seals_with_dynasty),
       faces_with_seal_name: numberOrNull(typed.faces_with_seal_name),
       faces_with_transcription: numberOrNull(typed.faces_with_transcription),
+      faces_with_author: numberOrNull(typed.faces_with_author),
+      faces_with_dynasty: numberOrNull(typed.faces_with_dynasty),
     },
     dynasty_values: numberOrNull(raw.dynasty_values),
   }
