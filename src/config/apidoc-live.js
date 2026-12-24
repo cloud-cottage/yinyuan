@@ -276,6 +276,22 @@ export const liveBlocks = [
       { t: ' 表示降序）。' },
     ],
   },
+  {
+    type: 'p',
+    parts: [
+      { t: '单条查询：支持 ' },
+      { c: 'https://yinyuan2026.vercel.app/api/v1/authors?id=<id>' },
+      { t: ' 与 URL 尾段 ' },
+      { c: 'https://yinyuan2026.vercel.app/api/v1/authors/<id>' },
+      { t: ' 两种写法，命中返回 ' },
+      { c: '200' },
+      { t: ' 且 ' },
+      { c: 'data' },
+      { t: ' 为单个印人对象（不是列表），未命中返回 ' },
+      { c: '404 NOT_FOUND' },
+      { t: '，错误信封与错误码见 2.3。' },
+    ],
+  },
   { type: 'p', parts: [{ t: 'data 键：' }] },
   {
     type: 'table',
