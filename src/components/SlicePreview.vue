@@ -56,10 +56,11 @@
         ></span>
       </template>
       <!--
-        **真图回落（占位之前一级）**：切片不可达（degraded）且父级给了 assetId ⇒ 先试
-        `/api/seal-image?asset=<assetId>&w=720` 直出真印章缩图（同源相对路径，零签名、零外链）；
-        该 img 也加载失败（@error ⇒ imgFallbackFailed ⇒ 本分支关闭）才落回下面的原 CSS 占位。
-        取证面：`data-slice-state` 仍为 `placeholder`（稳定字面值不变），失败码不上屏、不重试。
+        **真图回落（占位之前一级）**：切片不可达（degraded）且父级给了 assetId 或 sealId ⇒ 先试
+        `/api/seal-image?asset=<assetId>&w=720`（assetId 空则改 `?seal=<sealId>&w=720`）直出真印章缩图
+        （同源相对路径，零签名、零外链）；该 img 也加载失败（@error ⇒ imgFallbackFailed ⇒ 本分支关闭）
+        才落回下面的原 CSS 占位。取证面：`data-slice-state` 仍为 `placeholder`（稳定字面值不变），
+        失败码不上屏、不重试。
       -->
       <template v-else-if="imgFallbackActive">
         <img
@@ -232,6 +233,11 @@ import { toastNotConnected } from '@/composables/useToast.js'
 const props = defineProps({
   /** 影像資源 ID（A27 / 塊面 入參） */
   assetId: { type: String, default: '' },
+  /**
+   * 玺印条目 ID（真图回落的**第二顺位**）：`assetId` 空时按 `?seal=<sealId>` 直出真图。
+   * 两者皆空 ⇒ 回落分支不生效，仍走原 CSS 占位（行为与旧版一致）。
+   */
+  sealId: { type: String, default: '' },
   /** 卡片標題，用於無障礙標籤 */
   label: { type: String, default: '玺印样例' },
   /** 印面文字（純 CSS 佔位） */
@@ -312,7 +318,7 @@ function releaseRealUrls() {
 
 /**
  * **真图回落的一次性失败锁**（须声明在下面 `immediate:true` 的 watch 之前 —— 回调同步执行，
- * 后置 `const` 会踩 TDZ）。`assetId` 换值时在 watch 里复位（新资源重新给一次机会）。
+ * 后置 `const` 会踩 TDZ）。`assetId` / `sealId` 换值时在 watch 里复位（新资源重新给一次机会）。
  */
 const imgFallbackFailed = ref(false)
 
@@ -322,7 +328,8 @@ const imgFallbackFailed = ref(false)
  * 分派：**有摘要 ⇒ 真源三面**；否則 ⇒ 既有 A27 路徑（mock 可運行）。
  */
 watch(
-  () => [props.assetId, props.kind, props.sha256],
+  // `sealId` 也入 watch：换一枚章 ⇒ 复位真图回落的一次性失败锁（新章重新给一次机会）。
+  () => [props.assetId, props.kind, props.sha256, props.sealId],
   ([id]) => {
     if (realMode.value) {
       runImageFaces()
@@ -369,18 +376,30 @@ const degraded = computed(() => IS_API_SOURCE && !slicesLoading.value && Boolean
 const degradedNote = '样例切片暂不可用，已显示图占位（非真实影像）；页面其余内容不受影响。'
 
 /**
- * **真图回落（占位之前一级）**：切片不可达（degraded）＋ 父级给了 `assetId` ⇒ 先试
- * `/api/seal-image?asset=<assetId>&w=720`（同源相对路径，直出真印章缩图）；
- * 该 img 也失败（`@error` ⇒ `imgFallbackFailed`）⇒ 本级关闭，落回原 CSS 占位分支。
- * 一次性：同一 assetId 不重试（失败即锁定）；assetId 换值时在 watch 里复位。
+ * **真图回落（占位之前一级）**：切片不可达（degraded）＋ 父级给了 `assetId` 或 `sealId` ⇒ 先试
+ * `/api/seal-image?asset=<assetId>&w=720`（同源相对路径，直出真印章缩图）；`assetId` 空
+ * ⇒ 改按 `?seal=<sealId>&w=720` 直出；该 img 也失败（`@error` ⇒ `imgFallbackFailed`）⇒
+ * 本级关闭，落回原 CSS 占位分支。
+ * 一次性：同一标识不重试（失败即锁定）；`assetId` / `sealId` 换值时在 watch 里复位。
  * **mock 模式不进本级**（degraded 恒 false ⇒ 与既有行为逐字一致）。
  */
+const imgFallbackAssetId = computed(() => String(props.assetId || '').trim())
+const imgFallbackSealId = computed(() => String(props.sealId || '').trim())
+/**
+ * 回落取图标识（**asset 优先**，与 `/api/seal-image` 契约「两者都给以 asset 为准」同序）：
+ * `assetId` 非空 ⇒ `?asset=`；否则 `sealId` 非空 ⇒ `?seal=`；两者皆空 ⇒ 空（本级不生效）。
+ */
+const imgFallbackId = computed(() => imgFallbackAssetId.value || imgFallbackSealId.value)
 const imgFallbackActive = computed(
-  () => degraded.value && !imgFallbackFailed.value && String(props.assetId || '').trim() !== '',
+  () => degraded.value && !imgFallbackFailed.value && imgFallbackId.value !== '',
 )
-const imgFallbackSrc = computed(
-  () => `/api/seal-image?asset=${encodeURIComponent(String(props.assetId || '').trim())}&w=720`,
-)
+const imgFallbackSrc = computed(() => {
+  const id = imgFallbackId.value
+  if (id === '') return ''
+  return imgFallbackAssetId.value !== ''
+    ? `/api/seal-image?asset=${encodeURIComponent(id)}&w=720`
+    : `/api/seal-image?seal=${encodeURIComponent(id)}&w=720`
+})
 
 /** 真图回落生效时的如实一行说明（屏上是真图，不称「图占位」）；回落失败 ⇒ 逐字原占位文案。 */
 const degradedImageNote = '样例切片暂不可用，已改显印章真图（直出缩略，非切片影像）；页面其余内容不受影响。'

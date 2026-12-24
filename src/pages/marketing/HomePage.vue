@@ -124,6 +124,7 @@
           <article v-for="sample in samples" :key="sample.label" class="seal-card">
             <SlicePreview
               :asset-id="sample.assetId"
+              :seal-id="sample.sealId || ''"
               :label="sample.label"
               :text="sample.text"
               :seal-style="sample.sealStyle"
@@ -248,7 +249,55 @@ const SAMPLE_DEFS = [
   { label: '边款', text: '款识', sealStyle: 'BAI_WEN', meta: '明清 · 玺印边款影像' },
   { label: '闲章', text: '山水知己', sealStyle: 'ZHU_WEN', meta: '清 · 闲章｜朱文，红字透明底' },
 ]
-const sealList = useAsync(() => listSeals({}, { page: 1, pageSize: SAMPLE_DEFS.length }), { immediate: true })
+/**
+ * 样例取数窗口。
+ *
+ * ★ **为什么 api 模式要取 200 条**：适配层 `listSeals`（`src/data/api/seals.js`）的查询串是
+ *   **严格白名单**（只发 `limit / offset / with_total=1`），且 `src/data/api/**` 不在本单改动面
+ *   ⇒ 页面**没有**可透传的 `sort` 参数（服务端 `sort=-created_at` 走不到前端这条路）。
+ *   服务端缺省 `_id` 升序，窗口前 4 条恰是无图旧章（AAASJ / AABGC / AABGB / AABWZ，`assets=[]`）
+ *   ⇒ api 模式一次取满服务端 `limit` 上限 200 条，在本层按 `created_at` 降序取前 4
+ *   （与服务端 `sort=-created_at` 同序；实测该窗口内前 4 条均带 `assets`）。
+ *   库内超过 200 条时本层只覆盖窗口内最新 —— 彻底解法是适配层放行 `sort`（页面零改动）。
+ * ★ **mock 模式调用形态逐字不变**：pageSize 仍为 `SAMPLE_DEFS.length`、仍取窗口前 4 条。
+ */
+const SEAL_SAMPLE_PAGE_SIZE = RESOLVED_DATA_SOURCE === 'api' ? 200 : SAMPLE_DEFS.length
+const sealList = useAsync(
+  () => listSeals({}, { page: 1, pageSize: SEAL_SAMPLE_PAGE_SIZE }),
+  { immediate: true },
+)
+
+/** `created_at` → 可比毫秒（空串 / 不可解析 ⇒ NaN，排序时沉底；不造日期）。 */
+function createdAtMs(item) {
+  const raw = typeof item?.createdAt === 'string' ? item.createdAt.trim() : ''
+  if (raw === '') return NaN
+  const ms = Date.parse(raw)
+  return Number.isFinite(ms) ? ms : NaN
+}
+
+/**
+ * 窗口内按 `created_at` 降序取前 `count` 条（**稳定排序**：同刻按窗口内原序，不打乱）。
+ * `created_at` 全缺 ⇒ 退回窗口**末尾**（缺省 `_id` 升序的末条即较新者），不出空白卡。
+ */
+function newestFirst(items, count) {
+  const dated = items.map((item, index) => ({ item, index, ms: createdAtMs(item) }))
+  if (!dated.some((entry) => Number.isFinite(entry.ms))) return items.slice(-count).reverse()
+  dated.sort((a, b) => {
+    const am = Number.isFinite(a.ms) ? a.ms : -Infinity
+    const bm = Number.isFinite(b.ms) ? b.ms : -Infinity
+    return bm === am ? a.index - b.index : bm - am
+  })
+  return dated.slice(0, count).map((entry) => entry.item)
+}
+
+/** 本轮样例取到的条目（api 模式＝窗口内最新 4 条；mock 模式＝原窗口前 4 条，行为逐字不变）。 */
+const sampleItems = computed(() => {
+  const items = sealList.data.value?.items
+  if (!Array.isArray(items)) return []
+  if (RESOLVED_DATA_SOURCE !== 'api') return items
+  return newestFirst(items, SAMPLE_DEFS.length)
+})
+
 /**
  * api 模式：卡面字段取自 seals 接口（A25 真实数据 —— 印名 / 释文 / 朝代 / 类型）。
  * 服务端**空值如实**（79 方里 `sealName` 仅 2 方、`dynasty` 23 方非空），空字段**逐字段回落**
@@ -260,8 +309,13 @@ function sealMetaText(item) {
   return parts.filter(Boolean).join(' · ')
 }
 const samples = computed(() => SAMPLE_DEFS.map((def, i) => {
-  const item = sealList.data.value?.items?.[i] || null
-  const sample = { ...def, assetId: item?.assets?.[0]?.assetId || '' }
+  const item = sampleItems.value[i] || null
+  // `assetId` 给切片/真图回落用；`sealId` 是回落的第二顺位（asset 空时按 seal id 直出真图）。
+  const sample = {
+    ...def,
+    assetId: item?.assets?.[0]?.assetId || '',
+    sealId: item?.sealId || item?.id || '',
+  }
   if (RESOLVED_DATA_SOURCE !== 'api') return sample
   return {
     ...sample,
