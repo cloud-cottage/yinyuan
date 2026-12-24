@@ -11,13 +11,12 @@
           {{ anchor.label }}
         </router-link>
         <router-link v-if="featureFlags.apiDocsOpen !== false" to="/docs">API 文档</router-link>
-        <!-- M2 / M3 页面入口：以「即将开放」标记承载，导航结构后续不再变更 -->
+        <!-- M2 / M3 页面入口：与其它导航项同形态（路由仍指向占位页），导航结构后续不再变更 -->
         <router-link
           v-for="pending in pendingRoutes"
           :key="pending.to"
           :to="pending.to"
-          class="nav-pending"
-        >{{ pending.label }}<i>即将开放</i></router-link>
+        >{{ pending.label }}</router-link>
 
         <!-- 跨入口（营销 → 控制台）：必须整页跳转，见 EntryLink.vue（验收 D1） -->
         <EntryLink to="/console/login" class="acct">机构登录</EntryLink>
