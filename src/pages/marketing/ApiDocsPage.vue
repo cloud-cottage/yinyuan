@@ -1,5 +1,35 @@
 <template>
   <div class="container ad">
+    <!--
+      库内规模卡片（Kevin 2026-12-24 裁定）：公开只读 `GET /api/site-stats`，约一周更新一次
+      （服务端 7 天边缘周更）。状态三态：
+        · loading ⇒ 整卡渲染、数字位全部 '—' 占位
+        · ready   ⇒ 真读数（千分位 en-US）
+        · failed  ⇒ **整卡不渲染**（静默：不报错、不弹窗、不回落假数，文档照常展示）
+      按本单「只改三个文件」的边界，此处直接 import 取数模组；经 `@/data` 再导出的
+      §8.3-3 口径待后续单补（本单不改 `src/data/index.js`）。
+    -->
+    <div v-if="statsState !== 'failed'" class="card ad-stats">
+      <h3 class="ad-stats-title">当前库内收录</h3>
+
+      <div class="ad-stats-row">
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('seals') }}</b>玺印</span>
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('faces') }}</b>印面</span>
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('persons') }}</b>印人</span>
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('books') }}</b>书目</span>
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('publishers') }}</b>出版机构</span>
+        <span class="ad-stat"><b class="ad-stat-n">{{ statsNumber('images') }}</b>影像</span>
+      </div>
+
+      <div class="ad-stats-row ad-stats-typed">
+        <span>释文：玺印 {{ typedNumber('seals_with_transcription') }} / 印面 {{ typedNumber('faces_with_transcription') }}</span>
+        <span>印名：玺印 {{ typedNumber('seals_with_seal_name') }} / 印面 {{ typedNumber('faces_with_seal_name') }}</span>
+        <span>作者：玺印 {{ typedNumber('seals_with_author') }}</span>
+      </div>
+
+      <div class="ad-stats-foot">数据统计截至 {{ statsDate }}，每周更新</div>
+    </div>
+
     <template v-for="(b, i) in apidocBlocks" :key="i">
       <h1 v-if="b.type === 'h1'" class="ad-h1">{{ b.t }}</h1>
 
@@ -62,8 +92,9 @@
  * （纯文本 / 行内代码 / 加粗）都是数据里已有的字段，模板按字段展开即可。
  * 表格渲染为真实 `table`，代码块渲染为 `pre > code`。
  */
-import { h } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { apidocBlocks } from '@/config/apidoc.js'
+import { getSiteStats } from '@/data/api/siteStats.js'
 
 /** 行内片段 → 节点：{ t } 纯文本 · { c } 行内代码 · { b } 加粗。 */
 const Parts = (props) =>
@@ -75,6 +106,46 @@ const Parts = (props) =>
         : h('span', { key: i }, s.t ?? ''),
   )
 Parts.props = ['v']
+
+/* ── 库内规模卡片（`GET /api/site-stats`，公开只读） ─────────────────── */
+
+/** loading（占位）→ ready（真读数）；取不到 ⇒ failed ⇒ 整卡不渲染（静默）。 */
+const stats = ref(null)
+const statsState = ref('loading')
+
+/** 千分位（en-US 逗号）；缺值 ⇒ '—' 占位（**不补 0**，0 会冒充「库里真有 0 条」）。 */
+function fmt(value) {
+  return typeof value === 'number' ? value.toLocaleString('en-US') : '—'
+}
+
+/** 六个规模数（`data.fields`）。 */
+function statsNumber(key) {
+  const fields = stats.value ? stats.value.fields : null
+  return fmt(fields ? fields[key] : null)
+}
+
+/** 五个「已录入」计数（`data.typed`）。 */
+function typedNumber(key) {
+  const typed = stats.value ? stats.value.typed : null
+  return fmt(typed ? typed[key] : null)
+}
+
+/** 统计时点日期段（`generated_at` 的 YYYY-MM-DD，UTC 段原样截取；缺 ⇒ '—'）。 */
+const statsDate = computed(() => {
+  const iso = stats.value ? stats.value.generated_at : null
+  return typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : '—'
+})
+
+onMounted(async () => {
+  try {
+    stats.value = await getSiteStats()
+    statsState.value = 'ready'
+  } catch {
+    // 静默失败：不报错、不弹窗、不回落假数据 —— 卡片整张不渲染，文档照常展示。
+    stats.value = null
+    statsState.value = 'failed'
+  }
+})
 </script>
 
 <style scoped>
@@ -214,5 +285,50 @@ Parts.props = ['v']
   border: 0;
   border-top: var(--border);
   margin: var(--sp-15) 0;
+}
+
+/* ── 库内规模卡片（`GET /api/site-stats`）────────────────────────────
+ * 只引用 tokens.css 变量与全局 `.card`（`--card / --border / --radius` 由 `.card` 持有，
+ * 标题色与字号由全局 `.card h3` 持有）；本块不写任何颜色 / 字号字面量。
+ * 窄屏：行内 `flex-wrap: wrap` 自动换行。
+ */
+.ad-stats {
+  margin: 0 0 var(--sp-9);
+  padding: var(--sp-6) var(--sp-8);
+}
+
+.ad-stats-title {
+  margin: 0 0 var(--sp-4);
+}
+
+.ad-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-8);
+  font-size: var(--fs-14);
+  line-height: var(--lh-ui);
+  color: var(--ink-2);
+}
+
+.ad-stat-n {
+  margin-right: var(--sp-1);
+  font-size: var(--fs-19);
+  font-weight: bold;
+  color: var(--ink);
+}
+
+.ad-stats-typed {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+
+.ad-stats-foot {
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-3);
+  border-top: var(--border);
+  font-size: var(--fs-12);
+  color: var(--faint);
+  text-align: right;
 }
 </style>
