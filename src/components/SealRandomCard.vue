@@ -2,11 +2,14 @@
   <!--
     随机一印卡片（/docs hero 区，与「当前库内收录」卡片同容器）。
     三态口径与同页统计卡一致：
-      · 加载中 ⇒ 整卡渲染，字段位全 '—' 占位、按钮置忙
-      · ready  ⇒ 真读数（印面占位图 + 印名/释文/朝代/作者/类型/编号）
+      · 加载中 ⇒ 整卡渲染、字段行不渲染（无值不造 '—'）、按钮置忙
+      · ready  ⇒ 真读数（印面无徽标 + 仅渲染非空字段行）
       · failed ⇒ **整卡不渲染**（静默：不报错、不弹窗，文档照常展示）
-    影像通道线上不可用 ⇒ 印面一律用仓内纯 CSS 占位组件 SealPlaceholder，
-    文字取释文（空则印名），不依赖任何真图。
+    影像通道线上不可用 ⇒ 印面一律用仓内纯 CSS 占位组件 SealPlaceholder
+    （badge=false：营销页不挂「图占位」徽标，只画印章本体），
+    文字取释文（空则印名，再空则中性占位），不依赖任何真图。
+    字段行：空值整行不渲染（不显示 '—'）；六字段全空的极端情形保留
+    印名/类型两行并给中性占位，保证卡片始终至少一行字段。
   -->
   <section v-if="!failed" class="card sr-card" aria-labelledby="sr-title">
     <div class="sr-head">
@@ -26,11 +29,11 @@
         class="sr-face"
         :text="faceText"
         :style="faceStyle"
-        :badge="true"
+        :badge="false"
       />
       <p v-if="busy && !seal" class="sr-busy">读取中…</p>
 
-      <dl class="sr-fields">
+      <dl v-if="fields.length" class="sr-fields">
         <div v-for="f in fields" :key="f.label" class="sr-field">
           <dt class="sr-label">{{ f.label }}</dt>
           <dd class="sr-value">{{ f.value }}</dd>
@@ -70,18 +73,16 @@ const busy = ref(false)
 /** 失败 ⇒ 整卡不渲染。 */
 const failed = ref(false)
 
-/** 空字段统一 '—'（不显示空字、不造值）。 */
-function display(value) {
-  return typeof value === 'string' && value.trim() !== '' ? value : '—'
+/** 取字符串真值：非空字符串原样返回（trim 后非空），否则 ''（空 ⇒ 整行不渲染）。 */
+function text(value) {
+  return typeof value === 'string' && value.trim() !== '' ? value : ''
 }
 
-/** 印面文字：释文优先，空则印名，再空则 '—'（占位组件最多取 4 字）。 */
+/** 印面文字：释文优先，空则印名，再空则中性占位 '印'（占位组件不崩、不显示 '—'）。 */
 const faceText = computed(() => {
   const s = seal.value
-  if (!s) return '—'
-  const raw = (typeof s.transcription === 'string' && s.transcription.trim()) || ''
-    || (typeof s.sealName === 'string' && s.sealName.trim()) || ''
-  return raw || '—'
+  if (!s) return '印'
+  return text(s.transcription) || text(s.sealName) || '印'
 })
 
 /** 印面样式：库内 `sealStyle` 含「朱」⇒ 朱文，其余（含缺省）⇒ 白文。 */
@@ -92,16 +93,25 @@ const faceStyle = computed(() => {
     : 'BAI_WEN'
 })
 
-/** 字段行（顺序固定；空值一律 '—'）。 */
+/**
+ * 字段行（顺序固定）。值为空 ⇒ 整行不渲染（营销页不挂一排 '—'）；
+ * 六字段全空的极端情形 ⇒ 保留印名/类型两行并给中性占位，保证至少一行字段。
+ */
 const fields = computed(() => {
   const s = seal.value
+  if (!s) return []
+  const rows = [
+    { label: '印名', value: text(s.sealName) },
+    { label: '释文', value: text(s.transcription) },
+    { label: '朝代', value: text(s.dynasty) },
+    { label: '作者', value: text(s.author) },
+    { label: '类型', value: text(s.sealType) },
+    { label: '编号', value: text(s.sealCode) },
+  ].filter((r) => r.value !== '')
+  if (rows.length > 0) return rows
   return [
-    { label: '印名', value: display(s ? s.sealName : null) },
-    { label: '释文', value: display(s ? s.transcription : null) },
-    { label: '朝代', value: display(s ? s.dynasty : null) },
-    { label: '作者', value: display(s ? s.author : null) },
-    { label: '类型', value: display(s ? s.sealType : null) },
-    { label: '编号', value: display(s ? s.sealCode : null) },
+    { label: '印名', value: '未命名' },
+    { label: '类型', value: '未标注' },
   ]
 })
 
