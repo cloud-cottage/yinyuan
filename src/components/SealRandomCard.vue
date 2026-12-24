@@ -5,9 +5,12 @@
       · 加载中 ⇒ 整卡渲染、字段行不渲染（无值不造 '—'）、按钮置忙
       · ready  ⇒ 真读数（印面无徽标 + 仅渲染非空字段行）
       · failed ⇒ **整卡不渲染**（静默：不报错、不弹窗，文档照常展示）
-    影像通道线上不可用 ⇒ 印面一律用仓内纯 CSS 占位组件 SealPlaceholder
-    （badge=false：营销页不挂「图占位」徽标，只画印章本体），
-    文字取释文（空则印名，再空则中性占位），不依赖任何真图。
+    影像通道：印面**优先真图** `GET /api/seal-image?seal=<id>&w=440`（同源相对路径，
+    直出 image/webp 缩略，约 8～24KB）—— img 先显占位、onload 后覆盖显示真图；
+    加载失败（onerror）⇒ **锁定现有纯 CSS 占位组件 SealPlaceholder**（原行为保留，
+    badge=false：营销页不挂「图占位」徽标，只画印章本体）。换一枚 ⇒ img 以序号 token
+    重建（:key + data-token 守卫），旧图的 onload/onerror 回调不得污染新图。
+    文字取释文（空则印名，再空则中性占位），作 img alt 与占位印面共用。
     字段行：空值整行不渲染（不显示 '—'）；六字段全空的极端情形保留
     印名/类型两行并给中性占位，保证卡片始终至少一行字段。
   -->
@@ -24,13 +27,32 @@
     </div>
 
     <div class="sr-body">
-      <SealPlaceholder
-        v-if="seal"
-        class="sr-face"
-        :text="faceText"
-        :style="faceStyle"
-        :badge="false"
-      />
+      <!--
+        印面（160px 方形）：先显 SealPlaceholder（占位），真图 `/api/seal-image` onload
+        后以 opacity 覆盖显示；onerror ⇒ 移除 img、锁定占位（原行为）。
+        :key="faceImgToken" ⇒ 换一枚时重建 img 元素，旧图回调带旧 data-token，被守卫丢弃。
+      -->
+      <div v-if="seal" class="sr-face">
+        <img
+          v-if="faceImgState !== 'error'"
+          :key="faceImgToken"
+          class="sr-face-img"
+          :class="{ 'is-on': faceImgState === 'ok' }"
+          :src="faceImgSrc"
+          :data-token="faceImgToken"
+          :alt="faceText"
+          draggable="false"
+          @load="onFaceLoad"
+          @error="onFaceError"
+        />
+        <SealPlaceholder
+          v-if="faceImgState !== 'ok'"
+          class="sr-face-ph"
+          :text="faceText"
+          :style="faceStyle"
+          :badge="false"
+        />
+      </div>
       <p v-if="busy && !seal" class="sr-busy">读取中…</p>
 
       <dl v-if="fields.length" class="sr-fields">
@@ -58,7 +80,7 @@
  *   ④ 回包无条目 / 任一请求失败 ⇒ failed ⇒ 整卡不渲染（静默，与统计卡同口径）
  * 刷新期间 `busy` 置忙：按钮禁用 + 早退拦截，不并发多请求。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import SealPlaceholder from '@/components/SealPlaceholder.vue'
 import { listSeals } from '@/data/api/seals.js'
 
@@ -72,6 +94,45 @@ const lastOffset = ref(-1)
 const busy = ref(false)
 /** 失败 ⇒ 整卡不渲染。 */
 const failed = ref(false)
+
+/* ── 印面真图（/api/seal-image）状态机 ─────────────────────────────
+ * loading ⇒ 占位在前（img 已挂载但 opacity:0）；ok ⇒ 真图覆盖显示；
+ * error   ⇒ 移除 img、锁定 SealPlaceholder（原行为，永不再试）。
+ * faceImgToken：换一枚序号 —— img 以它为 :key 重建，旧图回调的
+ * currentTarget.dataset.token ≠ 当前 token ⇒ 直接丢弃（不污染新图）。
+ */
+const faceImgState = ref('loading')
+const faceImgToken = ref(0)
+
+/** 真图地址：同源相对路径，seal 参数取当前章 id（w=440 源 / 160px 显示面，2×~3x 清晰度）。 */
+const faceImgSrc = computed(() => {
+  const s = seal.value
+  if (!s || s.id === undefined || s.id === null || String(s.id) === '') return ''
+  return `/api/seal-image?seal=${encodeURIComponent(String(s.id))}&w=440`
+})
+
+/** 换一枚（章 id 变化）⇒ 重置状态机并递增 token（新 img 元素、新请求）。 */
+watch(
+  () => (seal.value ? String(seal.value.id) : ''),
+  () => {
+    faceImgToken.value += 1
+    faceImgState.value = 'loading'
+  },
+)
+
+/** 真图加载完成：token 守卫（旧图回调丢弃）⇒ 显示真图、收起占位。 */
+function onFaceLoad(event) {
+  const el = event && event.currentTarget
+  if (!el || String(el.dataset.token) !== String(faceImgToken.value)) return
+  faceImgState.value = 'ok'
+}
+
+/** 真图加载失败：token 守卫 ⇒ 锁定占位（img 由 v-if 移除，不再重试）。 */
+function onFaceError(event) {
+  const el = event && event.currentTarget
+  if (!el || String(el.dataset.token) !== String(faceImgToken.value)) return
+  faceImgState.value = 'error'
+}
 
 /** 取字符串真值：非空字符串原样返回（trim 后非空），否则 ''（空 ⇒ 整行不渲染）。 */
 function text(value) {
@@ -238,7 +299,33 @@ onMounted(refresh)
   gap: var(--sp-6) var(--sp-8);
 }
 
+/* 印面容器：160px 方形（真图 440px 源 / 160px 显示面）；占位 124px 居中，
+   真图 onload 后以 opacity 覆盖 —— 加载前后布局不跳（容器尺寸恒定）。 */
 .sr-face {
+  position: relative;
+  flex: 0 0 auto;
+  width: 160px;
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sr-face-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity var(--t-fade) ease;
+}
+
+.sr-face-img.is-on {
+  opacity: 1;
+}
+
+.sr-face-ph {
   flex: 0 0 auto;
 }
 

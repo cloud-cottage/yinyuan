@@ -19,7 +19,7 @@
       @dragstart.prevent="onSaveBlocked"
       @click="onSaveBlocked"
     >
-      <span v-if="!realMode || degraded" class="ph-badge">图占位</span>
+      <span v-if="(!realMode || degraded) && !imgFallbackActive" class="ph-badge">图占位</span>
 
       <!--
         真源影像三面（**塊面**）分支：每塊用**自己的**落位（`placements`，真源逐字）絕對定位，
@@ -55,6 +55,21 @@
           aria-hidden="true"
         ></span>
       </template>
+      <!--
+        **真图回落（占位之前一级）**：切片不可达（degraded）且父级给了 assetId ⇒ 先试
+        `/api/seal-image?asset=<assetId>&w=720` 直出真印章缩图（同源相对路径，零签名、零外链）；
+        该 img 也加载失败（@error ⇒ imgFallbackFailed ⇒ 本分支关闭）才落回下面的原 CSS 占位。
+        取证面：`data-slice-state` 仍为 `placeholder`（稳定字面值不变），失败码不上屏、不重试。
+      -->
+      <template v-else-if="imgFallbackActive">
+        <img
+          class="slice-img-fallback"
+          :src="imgFallbackSrc"
+          :alt="`${label} 印面真图（切片暂不可用，直出缩略）`"
+          draggable="false"
+          @error="imgFallbackFailed = true"
+        />
+      </template>
       <template v-else-if="degraded">
         <!--
           api 模式切片不可达 ⇒ **如实降级**为纯 CSS 图占位（`.seal` 占位 ＋ `.ph-badge`）：
@@ -86,7 +101,7 @@
           展示切片 {{ realBlocks.length }} 块 · {{ realGridText }} · 几何真源
           <code class="mono">{{ realVersionText }}</code>（{{ realKindText }}）
         </template>
-        <template v-else-if="degraded">{{ degradedNote }}</template>
+        <template v-else-if="degraded">{{ shownDegradedNote }}</template>
         <template v-else-if="currentError">切片读取失败</template>
         <template v-else-if="slicesLoading">切片载入中…</template>
         <template v-else>真源未下发切片块</template>
@@ -95,7 +110,7 @@
         展示切片 {{ slices.slices.length }} 块 · {{ meta.cols }}×{{ meta.rows }} 网格（{{ meta.cuts }} 刀 ·
         刀向 {{ meta.directions.join(' → ') }}）· 签名 TTL {{ slices.sigTtlSeconds }}s
       </template>
-      <template v-else-if="degraded">{{ degradedNote }}</template>
+      <template v-else-if="degraded">{{ shownDegradedNote }}</template>
       <template v-else-if="error">切片读取失败</template>
       <template v-else-if="!assetId">—</template>
       <template v-else-if="slices">切片元数据不含几何</template>
@@ -296,6 +311,12 @@ function releaseRealUrls() {
 }
 
 /**
+ * **真图回落的一次性失败锁**（须声明在下面 `immediate:true` 的 watch 之前 —— 回调同步执行，
+ * 后置 `const` 会踩 TDZ）。`assetId` 换值时在 watch 里复位（新资源重新给一次机会）。
+ */
+const imgFallbackFailed = ref(false)
+
+/**
  * 資源 ID / 類別 / 摘要由父級異步給出，可能晚於本組件掛載 —— 必須 `watch` 後重新取件，
  * 否則卡片會永久停在「切片載入中…」（P2b 實測踩到：首帧 assetId 為空）。
  * 分派：**有摘要 ⇒ 真源三面**；否則 ⇒ 既有 A27 路徑（mock 可運行）。
@@ -308,6 +329,7 @@ watch(
       return
     }
     releaseRealUrls()
+    imgFallbackFailed.value = false
     if (id) state.run(id)
   },
   { immediate: true },
@@ -345,6 +367,24 @@ const IS_API_SOURCE = RESOLVED_DATA_SOURCE === 'api'
 const degraded = computed(() => IS_API_SOURCE && !slicesLoading.value && Boolean(currentError.value))
 /** 降級態的一行對客說明（不上失敗碼 / 請求 URL —— 取證讀數保留在 `data-slice-*` 屬性裡）。 */
 const degradedNote = '样例切片暂不可用，已显示图占位（非真实影像）；页面其余内容不受影响。'
+
+/**
+ * **真图回落（占位之前一级）**：切片不可达（degraded）＋ 父级给了 `assetId` ⇒ 先试
+ * `/api/seal-image?asset=<assetId>&w=720`（同源相对路径，直出真印章缩图）；
+ * 该 img 也失败（`@error` ⇒ `imgFallbackFailed`）⇒ 本级关闭，落回原 CSS 占位分支。
+ * 一次性：同一 assetId 不重试（失败即锁定）；assetId 换值时在 watch 里复位。
+ * **mock 模式不进本级**（degraded 恒 false ⇒ 与既有行为逐字一致）。
+ */
+const imgFallbackActive = computed(
+  () => degraded.value && !imgFallbackFailed.value && String(props.assetId || '').trim() !== '',
+)
+const imgFallbackSrc = computed(
+  () => `/api/seal-image?asset=${encodeURIComponent(String(props.assetId || '').trim())}&w=720`,
+)
+
+/** 真图回落生效时的如实一行说明（屏上是真图，不称「图占位」）；回落失败 ⇒ 逐字原占位文案。 */
+const degradedImageNote = '样例切片暂不可用，已改显印章真图（直出缩略，非切片影像）；页面其余内容不受影响。'
+const shownDegradedNote = computed(() => (imgFallbackActive.value ? degradedImageNote : degradedNote))
 
 /** 供取證 / 無障礙讀取的態讀數（**穩定字面值**：loading | error | ready | empty | placeholder）。 */
 const stageState = computed(() => {
@@ -610,9 +650,14 @@ function onSaveBlocked() {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   border: var(--border-dashed); border-radius: var(--radius-sm); text-align: center; padding: 0 var(--sp-3);
 }
-/* api 模式切片不可達的降級圖佔位：佔位組件（.seal）居中鋪滿舞台；樣式與既有圖佔位同語言 */
+/* api 模式切片不可达的降級圖佔位：佔位組件（.seal）居中鋪滿舞台；樣式與既有圖佔位同語言 */
 .slice-degraded {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+}
+/* 真图回落（占位之前一级）：/api/seal-image 直出缩图铺满舞台，contain 不裁切；img 失败 ⇒ 本元素随分支卸载，落回 .slice-degraded 占位 */
+.slice-img-fallback {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: contain; background: transparent;
 }
 .slice-meta { margin: var(--sp-4) 0 0; }
 .sig-toggle {
