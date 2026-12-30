@@ -44,7 +44,7 @@ import {
  * ★ 线上**不能依赖新 env 才能跑** ⇒ 缺省即真值；仅在显式配置 `CB_STORAGE_BUCKET` 时覆盖。
  * ★ 桶名属服务端内部标识：**不进回包、不进日志**。
  */
-const DEFAULT_STORAGE_BUCKET = '6c69-liwu-cny1313-d1gb2fukyb7cb19bb-1463728495'
+export const DEFAULT_STORAGE_BUCKET = '6c69-liwu-cny1313-d1gb2fukyb7cb19bb-1463728495'
 
 /** 缩图边长：缺省 / 下限 / 上限（契约面）。 */
 const DEFAULT_WIDTH = 400

@@ -88,6 +88,15 @@ export const marketingRoutes = [
     },
   },
   {
+    // 内测页（仅 URL 直达）：不在主站任何导航 / 页脚 / 入口露链接；noindex（afterEach 写 robots meta）。
+    path: '/test',
+    name: 'test',
+    component: () => import('@/pages/marketing/TestPage.vue'),
+    meta: {
+      entry: 'marketing', milestone: 'internal', title: 'Yinyuan 测试', noindex: true,
+    },
+  },
+  {
     // §2.3-3：未匹配路由 → 404 页（营销风格），提供「回首页 / 去控制台」
     path: '/:pathMatch(.*)*',
     name: 'not-found',
@@ -107,9 +116,37 @@ const router = createRouter({
   },
 })
 
+/** noindex 路由的 robots meta 选择器（唯一登记；由 afterEach 增删）。 */
+const ROBOTS_META_SELECTOR = 'meta[name="robots"]'
+
+/**
+ * 按 `to.meta.noindex` 维护 robots meta：noindex 路由写入 `noindex,nofollow`，
+ * 非 noindex 路由若存在该 meta 则移除（内测页与主站共用一份 index.html）。
+ */
+function syncRobotsMeta(noindex) {
+  if (typeof document === 'undefined') return
+  const head = document.head || document.getElementsByTagName('head')[0]
+  if (!head) return
+  const existing = head.querySelector(ROBOTS_META_SELECTOR)
+  if (noindex) {
+    const content = 'noindex,nofollow'
+    if (existing) {
+      existing.setAttribute('content', content)
+    } else {
+      const meta = document.createElement('meta')
+      meta.setAttribute('name', 'robots')
+      meta.setAttribute('content', content)
+      head.appendChild(meta)
+    }
+    return
+  }
+  if (existing && existing.parentNode) existing.parentNode.removeChild(existing)
+}
+
 router.afterEach((to) => {
   const name = to.meta?.title ? `${to.meta.title}｜${APP_CONFIG.site.name}` : `${APP_CONFIG.site.name}｜${APP_CONFIG.site.tagline}`
   document.title = name
+  syncRobotsMeta(Boolean(to.meta?.noindex))
 })
 
 export default router

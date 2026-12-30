@@ -41,6 +41,7 @@
     { "source": "/api/v1/books/:id", "destination": "/api/v1/books?id=:id" },
     { "source": "/api/v1/publishers/:code", "destination": "/api/v1/publishers?id=:code" },
     { "source": "/api/seal-image", "destination": "/api/site-stats?__op=seal-image" },
+    { "source": "/api/test-data", "destination": "/api/site-stats?__op=test-data" },
     { "source": "/api/(.*)", "destination": "/api" }
   ]
 }

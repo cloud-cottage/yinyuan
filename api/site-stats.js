@@ -40,6 +40,7 @@ import { countDocs } from './_lib/dataset.js'
 import { MESSAGES, NotConfiguredError, REASONS } from './_lib/respond.js'
 import { READ_DEADLINE_MS, describeError, isTransientError, withDeadline, withTransientRetry } from './_lib/resilience.js'
 import { createSealImageHandler } from './_lib/ops/sealImage.js'
+import { createTestDataHandler } from './_lib/ops/testData.js'
 
 /**
  * 200 面的边缘缓存指令（7 天边缘周更 + 1 天 stale-while-revalidate）。
@@ -216,7 +217,8 @@ export function createSiteStatsHandler(options = {}) {
  * ★ 为什么有这层：Vercel Hobby 单部署限 12 个 Serverless Function，
  *   `/api/seal-image` 以 rewrite 并入本入口（见 `vercel.json`：
  *   `/api/seal-image` → `/api/site-stats?__op=seal-image`）。
- * ★ `__op` 只在本层读一次：恰为 `seal-image` ⇒ 转印章缩图 handler；
+ * ★ `__op` 只在本层读一次：恰为 `seal-image` ⇒ 转印章缩图 handler、
+ *   恰为 `test-data` ⇒ 转内测页数据面 handler；
  *   其余任何值（含缺失 / 空）⇒ 逐字走原 site-stats 逻辑。
  *   site-stats 侧**完全不感知** `__op`：它只读 method 与 path（`describePath`
  *   已按 `?` 截断，不读 query），故不进其校验、日志与业务，回包键面不变。
@@ -226,15 +228,22 @@ export function createSiteStatsHandler(options = {}) {
  */
 const siteStatsHandler = createSiteStatsHandler()
 const sealImageHandler = createSealImageHandler()
+const testDataHandler = createTestDataHandler()
 
-function isSealImageOp(req) {
+function opOf(req) {
   const url = req && typeof req.url === 'string' ? req.url : ''
   const queryAt = url.indexOf('?')
-  if (queryAt === -1) return false
-  return new URLSearchParams(url.slice(queryAt + 1)).get('__op') === 'seal-image'
+  if (queryAt === -1) return ''
+  return new URLSearchParams(url.slice(queryAt + 1)).get('__op') || ''
+}
+
+function isSealImageOp(req) {
+  return opOf(req) === 'seal-image'
 }
 
 export default function handler(req, res) {
-  if (isSealImageOp(req)) return sealImageHandler(req, res)
+  const op = opOf(req)
+  if (op === 'seal-image') return sealImageHandler(req, res)
+  if (op === 'test-data') return testDataHandler(req, res)
   return siteStatsHandler(req, res)
 }
