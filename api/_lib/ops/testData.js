@@ -281,7 +281,56 @@ async function readDetail(db, query) {
     related = (relatedRes.data || []).map(projectItem)
   }
 
-  return { data: { item, related } }
+  return { data: { item, related, detail: projectDetail(row) } }
+}
+
+/**
+ * 详情附加面（`op=detail` 的 `detail` 对象，30 键；缺值统一 '' / null / false）。
+ * 只做白名单投影：沿用 xiai_faces 行的原字段，不外发 system 键（`_id` / `meta` / `schema` 等）。
+ */
+const DETAIL_FIELDS = Object.freeze([
+  'fid', 'seal_id', 'seal_name', 'transcription', 'transcription_chs', 'author', 'dynasty',
+  'seal_type', 'seal_class', 'face_style', 'text_len',
+  'width_mm', 'height_mm', 'face_px_w', 'face_px_h', 'image_px_w', 'image_px_h',
+  'image_asset', 'image_bytes', 'image_sha256',
+  'seal_no', 'book_id', 'page', 'pdf_page', 'plate_page',
+  'source', 'local_link', 'extracted_at', 'visibility', 'marked',
+])
+
+function projectDetail(row) {
+  const rawAsset = str(row.face_image_id)
+  return {
+    fid: str(row.fid) || str(row._id),
+    seal_id: str(row.sealId) || str(row.stamp_id),
+    seal_name: str(row.seal_name),
+    transcription: str(row.transcription),
+    transcription_chs: str(row.transcription_chs),
+    author: str(row.author),
+    dynasty: str(row.dynasty),
+    seal_type: str(row.seal_type),
+    seal_class: str(row.seal_class),
+    face_style: str(row.face_style),
+    text_len: toIntOrNull(row.text_len),
+    width_mm: toNumOrNull(row.face_width_mm),
+    height_mm: toNumOrNull(row.face_height_mm),
+    face_px_w: toNumOrNull(row.face_width),
+    face_px_h: toNumOrNull(row.face_height),
+    image_px_w: toNumOrNull(row.width),
+    image_px_h: toNumOrNull(row.height),
+    image_asset: rawAsset === PLACEHOLDER_ASSET ? '' : rawAsset,
+    image_bytes: toNumOrNull(row.image_bytes),
+    image_sha256: str(row.image_sha256),
+    seal_no: str(row.seal_no),
+    book_id: str(row.book_id),
+    page: toNumOrNull(row.page),
+    pdf_page: toNumOrNull(row.pdf_page),
+    plate_page: toNumOrNull(row.plate_page),
+    source: str(row.source),
+    local_link: str(row.local_link),
+    extracted_at: str(row.extracted_at),
+    visibility: str(row.visibility),
+    marked: row.marked === true,
+  }
 }
 
 async function readRandom(db, query) {

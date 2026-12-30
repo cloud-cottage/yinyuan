@@ -2,14 +2,9 @@
   <div class="test-page">
     <p class="test-kicker">Yinyuan 测试 · 内部测试页</p>
 
-    <!-- ══════════ 手机视口（375 宽）六屏状态机 ══════════ -->
-    <div class="phone-frame">
+    <!-- ══════════ H5 全屏视口（六屏状态机，无手机边框） ══════════ -->
+    <div class="h5-app">
       <div class="phone-viewport">
-        <!-- 状态栏与右上胶囊：纯装饰，点击无动作 -->
-        <div class="status-bar" aria-hidden="true">
-          <span class="status-time">12:00</span>
-          <span class="status-capsule"></span>
-        </div>
 
         <!-- 屏 1：home（tab 篆刻查字 选中） -->
         <section v-if="view === 'home'" class="screen screen-home">
@@ -269,6 +264,18 @@
             <div v-if="detailSizeLine" class="detail-meta">{{ detailSizeLine }}</div>
             <div v-if="detailNote" class="detail-meta">注释：{{ detailNote }}</div>
 
+            <div v-if="detailRows.length" class="detail-table-wrap">
+              <h3 class="detail-table-title">印章完整数据</h3>
+              <table class="detail-table">
+                <tbody>
+                  <tr v-for="row in detailRows" :key="'d-' + row.key" :class="{ 'is-empty': row.empty }">
+                    <th scope="row">{{ row.label }}</th>
+                    <td>{{ row.value }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
             <div v-if="detailRelated.length" class="detail-related">
               <h3 class="related-title">相關圖影</h3>
               <div class="related-row">
@@ -407,7 +414,56 @@ const listTotal = ref(0)
 const detailState = ref('ready')
 const detailItem = ref(null)
 const detailRelated = ref([])
+/** 详情附加面（`op=detail` 的 detail，30 键；表格用）。 */
+const detailInfo = ref(null)
 const detailFid = ref('')
+
+/** detail 30 键的中文标签（顺序即表格行序）。 */
+const DETAIL_LABELS = Object.freeze({
+  fid: '面编号（fid）',
+  seal_id: '印编号（seal_id）',
+  seal_name: '印名',
+  transcription: '释文',
+  transcription_chs: '释文（简体）',
+  author: '作者',
+  dynasty: '朝代',
+  seal_type: '印类',
+  seal_class: '分类',
+  face_style: '印风',
+  text_len: '字数',
+  width_mm: '面宽（mm）',
+  height_mm: '面高（mm）',
+  face_px_w: '面宽（px）',
+  face_px_h: '面高（px）',
+  image_px_w: '影像宽（px）',
+  image_px_h: '影像高（px）',
+  image_asset: '影像资产',
+  image_bytes: '影像字节',
+  image_sha256: '影像 sha256',
+  seal_no: '印章号（seal_no）',
+  book_id: '书号（book_id）',
+  page: '页码',
+  pdf_page: 'PDF 页',
+  plate_page: '图版页',
+  source: '来源',
+  local_link: '本地文件名',
+  extracted_at: '提取时间',
+  visibility: '可见性',
+  marked: '已标记',
+})
+
+const detailRows = computed(() => {
+  const d = detailInfo.value
+  if (!d) return []
+  return Object.keys(DETAIL_LABELS).map((key) => {
+    const raw = d[key]
+    let value
+    if (raw === null || raw === undefined || raw === '') value = '—'
+    else if (typeof raw === 'boolean') value = raw ? '是' : '否'
+    else value = String(raw)
+    return { key, label: DETAIL_LABELS[key], value, empty: value === '—' }
+  })
+})
 /** 详情来源：'search' | 'category' | 'mine'，决定返回落点。 */
 const detailFrom = ref('search')
 
@@ -431,7 +487,7 @@ const TAB_ICON_SEARCH = '<svg viewBox="0 0 24 24" width="22" height="22"><circle
 const TAB_ICON_USER = '<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.2 7.5-5.2s6.1 1.6 7.5 5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
 
 const tabs = [
-  { key: 'category', label: 'Yinyuan 测试', icon: TAB_ICON_DOCS },
+  { key: 'category', label: '金石印源', icon: TAB_ICON_DOCS },
   { key: 'home', label: '篆刻查字', icon: TAB_ICON_SEARCH },
   { key: 'mine', label: '我的', icon: TAB_ICON_USER },
 ]
@@ -577,6 +633,7 @@ async function loadDetail(fid) {
     const data = await getFaceDetail(fid)
     detailItem.value = data.item
     detailRelated.value = data.related
+    detailInfo.value = data.detail || null
     detailState.value = 'ready'
     pushHistory(data.item)
   } catch (error) {
@@ -686,31 +743,25 @@ function onRefineImgError(event) {
 </script>
 
 <style scoped>
-/* ── 页面外壳 ─────────────────────────────────────────── */
-.test-page { padding: var(--sp-11) var(--sp-9) var(--sp-19); }
+/* ── 页面外壳（H5：整屏 flex 列，无手机边框） ─────────── */
+.test-page {
+  padding: 0; display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh; overflow: hidden;
+}
 .test-kicker {
-  text-align: center; color: var(--faint); font-size: var(--fs-13);
-  letter-spacing: var(--ls-2); margin-bottom: var(--sp-7);
+  flex: 0 0 auto; text-align: center; color: var(--faint); font-size: var(--fs-12);
+  letter-spacing: var(--ls-2); padding: var(--sp-2) 0;
 }
 
-/* ── 手机视口 ─────────────────────────────────────────── */
-.phone-frame {
-  width: 375px; margin: 0 auto; border: var(--border-strong); border-radius: var(--sp-11);
-  overflow: hidden; background: var(--card);
+/* ── H5 全屏视口（真机/手机上直接满屏呈现） ── */
+.h5-app {
+  flex: 1 1 auto; min-height: 0; display: flex;
+  width: 100%; max-width: 560px; margin: 0 auto;
 }
 .phone-viewport {
-  position: relative; width: 100%; height: 720px; display: flex; flex-direction: column;
+  position: relative; flex: 1 1 auto; min-height: 0; width: 100%;
+  display: flex; flex-direction: column;
   overflow: hidden; background: var(--paper);
-}
-
-/* 状态栏（装饰，不可点） */
-.status-bar {
-  flex: 0 0 auto; height: 44px; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 var(--sp-7); font-size: var(--fs-13); color: var(--ink); letter-spacing: var(--ls-2);
-  pointer-events: none;
-}
-.status-capsule {
-  width: 78px; height: 22px; border: var(--border-w) solid var(--ink); border-radius: 11px; opacity: .75;
 }
 
 .screen {
@@ -876,6 +927,18 @@ function onRefineImgError(event) {
 /* 屏 6：详情 */
 .detail-wrap { display: flex; flex-direction: column; gap: var(--sp-5); }
 .detail-meta { font-size: var(--fs-13); color: var(--ink-2); line-height: var(--lh-ui); }
+.detail-table-wrap { margin-top: var(--sp-2); }
+.detail-table-title {
+  font-size: var(--fs-13); color: var(--ink); letter-spacing: var(--ls-2); margin-bottom: var(--sp-3);
+}
+.detail-table { width: 100%; border-collapse: collapse; font-size: var(--fs-12); table-layout: fixed; }
+.detail-table th, .detail-table td {
+  border-bottom: var(--border); padding: var(--sp-2) var(--sp-3); text-align: left; vertical-align: top;
+  word-break: break-all; line-height: var(--lh-ui);
+}
+.detail-table th { width: 40%; color: var(--muted); font-weight: 400; }
+.detail-table td { color: var(--ink-2); }
+.detail-table tr.is-empty td { color: var(--faint); }
 .detail-figure {
   position: relative; background: var(--brand-soft); border-radius: var(--radius);
   display: flex; align-items: center; justify-content: center; padding: var(--sp-5);

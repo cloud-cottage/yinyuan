@@ -180,6 +180,38 @@ export function normalizeAuthor(raw) {
   }
 }
 
+/** 详情附加面 30 键（顺序即表格渲染序；字段类型：字符串 / 数值 / 布尔）。 */
+export const DETAIL_FIELDS = Object.freeze([
+  'fid', 'seal_id', 'seal_name', 'transcription', 'transcription_chs', 'author', 'dynasty',
+  'seal_type', 'seal_class', 'face_style', 'text_len',
+  'width_mm', 'height_mm', 'face_px_w', 'face_px_h', 'image_px_w', 'image_px_h',
+  'image_asset', 'image_bytes', 'image_sha256',
+  'seal_no', 'book_id', 'page', 'pdf_page', 'plate_page',
+  'source', 'local_link', 'extracted_at', 'visibility', 'marked',
+])
+
+const DETAIL_STRING_KEYS = Object.freeze([
+  'fid', 'seal_id', 'seal_name', 'transcription', 'transcription_chs', 'author', 'dynasty',
+  'seal_type', 'seal_class', 'face_style', 'image_asset', 'image_sha256',
+  'seal_no', 'book_id', 'source', 'local_link', 'extracted_at', 'visibility',
+])
+const DETAIL_NUMBER_KEYS = Object.freeze([
+  'text_len', 'width_mm', 'height_mm', 'face_px_w', 'face_px_h', 'image_px_w', 'image_px_h',
+  'image_bytes', 'page', 'pdf_page', 'plate_page',
+])
+
+/** detail 白名单投影（30 键封闭）；结构不符 ⇒ null。 */
+export function normalizeDetail(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const out = {}
+  for (const key of DETAIL_FIELDS) {
+    if (DETAIL_STRING_KEYS.includes(key)) out[key] = stringOrEmpty(raw[key])
+    else if (DETAIL_NUMBER_KEYS.includes(key)) out[key] = numberOrNull(raw[key])
+    else out[key] = raw[key] === true
+  }
+  return out
+}
+
 /* ---------------------------------------------------------------------------
  * 四个数据函数 + 一个图像 URL 拼接
  * ------------------------------------------------------------------------- */
@@ -228,7 +260,7 @@ export async function listFaces(query = {}, options = {}) {
  * 详情（op=detail）。
  * @param {string} fid
  * @param {{fetchImpl?:Function}} [options]
- * @returns {Promise<{item:object, related:Array<object>}>} data 恰 2 键
+ * @returns {Promise<{item:object, related:Array<object>, detail:object|null}>} data 恰 3 键（item / related / detail）
  */
 export async function getFaceDetail(fid, options = {}) {
   const id = typeof fid === 'string' ? fid.trim() : String(fid ?? '').trim()
@@ -251,6 +283,7 @@ export async function getFaceDetail(fid, options = {}) {
   return {
     item,
     related: Array.isArray(data.related) ? data.related.map(normalizeFace).filter(Boolean) : [],
+    detail: normalizeDetail(data.detail),
   }
 }
 
