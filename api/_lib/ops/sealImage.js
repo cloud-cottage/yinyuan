@@ -216,6 +216,16 @@ async function resolveObjectKey(id, isAsset, db) {
       handle.collection('xiai_images').where({ assetId: imageId }).limit(1).get()
     )
   }
+  // 旧影像行 `_id` / `assetId` 仍是 `img-<fxNN>-FACE-<n>` 老格式，而 `xiai_faces.face_image_id`
+  // 已按内容寻址命名 `img-<sha256 前 16 位>` ⇒ 以 sha 前缀回落（内容寻址，唯一命中）。
+  if (rows.length === 0 && /^img-[0-9a-f]{16}$/.test(imageId)) {
+    const prefix = imageId.slice(4)
+    rows = await readRows('seal-image:images', source, (handle) => {
+      const pattern = `^${prefix}`
+      const re = typeof handle.RegExp === 'function' ? handle.RegExp({ regexp: pattern }) : new RegExp(pattern)
+      return handle.collection('xiai_images').where({ sha256: re }).limit(1).get()
+    })
+  }
   const image = rows[0]
   if (image === undefined) return null
   const storageKey = typeof image.storage_key === 'string' ? image.storage_key.trim() : ''

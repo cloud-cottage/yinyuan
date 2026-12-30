@@ -916,7 +916,8 @@ function onRefineImgError(event) {
   margin: 0; display: flex; flex-direction: column; gap: var(--sp-3); align-items: center;
 }
 .refine-tier img {
-  width: 100%; height: auto; border: var(--border-dashed); border-radius: var(--radius-sm);
+  width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain;
+  border: var(--border-dashed); border-radius: var(--radius-sm);
   background: var(--brand-soft);
 }
 .refine-tier .img-ph { min-height: 120px; }
