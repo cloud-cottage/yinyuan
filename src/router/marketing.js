@@ -93,7 +93,7 @@ export const marketingRoutes = [
     name: 'test',
     component: () => import('@/pages/marketing/TestPage.vue'),
     meta: {
-      entry: 'marketing', milestone: 'internal', title: 'Yinyuan 测试', noindex: true,
+      entry: 'marketing', milestone: 'internal', title: 'Yinyuan 测试', noindex: true, noChrome: true,
     },
   },
   {

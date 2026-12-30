@@ -31,6 +31,9 @@
                 </svg>
               </button>
             </form>
+            <button type="button" class="home-refine-link" @click="openRefine">
+              refine 三档色调整（feicui refine v1） ›
+            </button>
           </div>
         </section>
 
@@ -289,6 +292,44 @@
           </div>
         </section>
 
+        <!-- 屏 7：refine 三档对比（入口：首页「refine 三档色调整」链接） -->
+        <section v-else-if="view === 'refine'" class="screen screen-refine">
+          <div class="list-top">
+            <button type="button" class="back-arrow" aria-label="返回" @click="goBackFromRefine">‹</button>
+            <h2 class="list-title">refine 三档色调整</h2>
+          </div>
+          <p class="refine-note">
+            10 件样本，每件 3 栏：{{ refineTierLabels.join(' / ') }} 三档成品。
+          </p>
+
+          <div v-if="refineState === 'loading'" class="refine-state">加载中…</div>
+          <div v-else-if="refineState === 'error'" class="refine-state error">
+            <p>refine 三档读取失败，请稍后重试</p>
+            <button type="button" class="retry-btn" @click="loadRefine">重试</button>
+          </div>
+          <div v-else-if="!refineItems.length" class="refine-state">暂无 refine 三档样本</div>
+          <template v-else>
+            <div v-for="s in refineItems" :key="'refine-' + s.base" class="refine-card">
+              <div class="refine-card-head">
+                <span class="refine-base">{{ s.base }}</span>
+              </div>
+              <div class="refine-strip">
+                <figure v-for="t in refineTierKeys" :key="s.base + '-' + t" class="refine-tier">
+                  <img
+                    v-if="sealImageUrl(s.assets[t], 400)"
+                    :src="sealImageUrl(s.assets[t], 400)"
+                    :alt="`${s.base} ${t}`"
+                    @error="onRefineImgError($event)"
+                  />
+                  <div v-else class="img-ph"></div>
+                  <figcaption class="refine-tier-label">{{ refineTierLabels[refineTierKeys.indexOf(t)] }}</figcaption>
+                  <p class="refine-img-error" hidden>对比图读取失败</p>
+                </figure>
+              </div>
+            </div>
+          </template>
+        </section>
+
         <!-- 底部固定三栏 tab -->
         <nav class="tab-bar">
           <button
@@ -305,41 +346,6 @@
         </nav>
       </div>
     </div>
-
-    <!-- ══════════ refine 三档对比区块 ══════════ -->
-    <section class="refine">
-      <h2 class="refine-title">refine 三档色调整（feicui refine v1）</h2>
-      <p class="refine-note">
-        10 件样本，每件 3 栏：{{ refineTierLabels.join(' / ') }} 三档成品；图走 /api/seal-image，数据经 /api/test-data?op=refine。
-      </p>
-
-      <div v-if="refineState === 'loading'" class="refine-state">加载中…</div>
-      <div v-else-if="refineState === 'error'" class="refine-state error">
-        <p>refine 三档读取失败，请稍后重试</p>
-        <button type="button" class="retry-btn" @click="loadRefine">重试</button>
-      </div>
-      <div v-else-if="!refineItems.length" class="refine-state">暂无 refine 三档样本</div>
-      <template v-else>
-        <div v-for="s in refineItems" :key="'refine-' + s.base" class="refine-card">
-          <div class="refine-card-head">
-            <span class="refine-base">{{ s.base }}</span>
-          </div>
-          <div class="refine-strip">
-            <figure v-for="t in refineTierKeys" :key="s.base + '-' + t" class="refine-tier">
-              <img
-                v-if="sealImageUrl(s.assets[t], 400)"
-                :src="sealImageUrl(s.assets[t], 400)"
-                :alt="`${s.base} ${t}`"
-                @error="onRefineImgError($event)"
-              />
-              <div v-else class="img-ph"></div>
-              <figcaption class="refine-tier-label">{{ refineTierLabels[refineTierKeys.indexOf(t)] }}</figcaption>
-              <p class="refine-img-error" hidden>对比图读取失败</p>
-            </figure>
-          </div>
-        </div>
-      </template>
-    </section>
   </div>
 </template>
 
@@ -392,7 +398,7 @@ const history = ref(readStore(HISTORY_KEY))
 /* ---------------------------------------------------------------------------
  * 六屏状态机
  * ------------------------------------------------------------------------- */
-const view = ref('home') // home | category | mine | searchList | categoryList | detail
+const view = ref('home') // home | category | mine | searchList | categoryList | detail | refine
 const homeQuery = ref('')
 const listState = ref('ready') // loading | error | ready
 const listItems = ref([])
@@ -432,7 +438,7 @@ const tabs = [
 
 /** 选中 tab：home→篆刻查字、category→Yinyuan 测试、mine→我的；列表/详情屏按来源保持对应 tab 高亮。 */
 const tabActive = computed(() => {
-  if (view.value === 'home' || view.value === 'searchList') return 'home'
+  if (view.value === 'home' || view.value === 'searchList' || view.value === 'refine') return 'home'
   if (view.value === 'category' || view.value === 'categoryList') return 'category'
   return 'mine'
 })
@@ -440,6 +446,15 @@ const tabActive = computed(() => {
 function switchTab(key) {
   if (key === 'mine') refreshMine()
   view.value = key
+}
+
+/** 打开 refine 三档对比屏（入口：首页「refine 三档色调整」链接）；返回落点固定 home。 */
+function openRefine() {
+  view.value = 'refine'
+}
+
+function goBackFromRefine() {
+  view.value = 'home'
 }
 
 function switchMineTab(key) {
@@ -732,6 +747,11 @@ function onRefineImgError(event) {
   background: var(--card); color: var(--brand); border: var(--border-w) solid var(--card);
   border-radius: var(--radius-sm); cursor: pointer;
 }
+.home-refine-link {
+  background: none; border: 0; padding: 0; color: var(--card); opacity: .92;
+  font-family: inherit; font-size: var(--fs-13); letter-spacing: var(--ls-2);
+  text-decoration: underline; cursor: pointer;
+}
 
 /* 屏 2：category（三个深红大按钮） */
 .screen-category { gap: var(--sp-7); }
@@ -890,16 +910,12 @@ function onRefineImgError(event) {
 .tab-item.active { color: var(--brand); }
 .tab-icon { display: inline-flex; }
 
-/* ── refine 三档区块 ───────────────────────────────────── */
-.refine { max-width: 960px; margin: var(--sp-19) auto 0; }
-.refine-title {
-  font-size: var(--fs-19); letter-spacing: var(--ls-3); color: var(--ink);
-  margin-bottom: var(--sp-3);
-}
-.refine-note { font-size: var(--fs-13); color: var(--faint); margin-bottom: var(--sp-9); }
+/* ── refine 三档区块（屏 7，H5 内） ─────────────────────── */
+.screen-refine { gap: 0; }
+.refine-note { font-size: var(--fs-12); color: var(--faint); margin-bottom: var(--sp-6); }
 .refine-card {
   border: var(--border); border-radius: var(--radius); background: var(--card);
-  padding: var(--sp-7); margin-bottom: var(--sp-9);
+  padding: var(--sp-5); margin-bottom: var(--sp-6);
 }
 .refine-card-head {
   display: flex; gap: var(--sp-6); align-items: baseline; margin-bottom: var(--sp-5);
