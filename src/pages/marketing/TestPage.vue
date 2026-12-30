@@ -35,9 +35,19 @@
         <!-- 屏 2：category（tab Yinyuan 测试 选中） -->
         <section v-else-if="view === 'category'" class="screen screen-category">
           <h2 class="screen-heading">Yinyuan 测试 · 分类撷取</h2>
-          <button type="button" class="cat-btn" @click="openCategoryList('ancient')">古璽</button>
-          <button type="button" class="cat-btn" @click="openCategoryList('school')">流派印</button>
-          <button type="button" class="cat-btn" @click="openCategoryList('misc')">雜項</button>
+          <button type="button" class="cat-btn" @click="openCategoryList('ancient')">
+            古璽<span class="cat-count">{{ categoryCountText('ancient') }}</span>
+          </button>
+          <button type="button" class="cat-btn" @click="openCategoryList('school')">
+            流派印<span class="cat-count">{{ categoryCountText('school') }}</span>
+          </button>
+          <button type="button" class="cat-btn" @click="openCategoryList('misc')">
+            雜項<span class="cat-count">{{ categoryCountText('misc') }}</span>
+          </button>
+          <p class="cat-rule">
+            分类口径（互斥、全覆盖）：<br />
+            古璽 ＝ 朝代先秦～宋元；流派印 ＝ 朝代明清～民國 或 大類标「流派印」；雜項 ＝ 其余（朝代与大類均未定者也归此）。
+          </p>
           <button type="button" class="cat-shake" @click="goRandom">摇一摇，随机撷取一枚印章。</button>
         </section>
 
@@ -238,8 +248,10 @@
                 v-if="sealImageUrl(detailItem.image_asset, 800)"
                 :src="sealImageUrl(detailItem.image_asset, 800)"
                 alt=""
+                @click="openZoom"
               />
               <div v-else class="img-ph img-ph-lg"></div>
+              <p v-if="sealImageUrl(detailItem.image_asset, 800)" class="detail-zoom-hint">点击图片可全屏放大（双指缩放 / 拖动）</p>
               <!-- 右侧悬浮爱心收藏条 -->
               <button
                 type="button"
@@ -352,6 +364,26 @@
           </button>
         </nav>
       </div>
+    </div>
+
+    <!-- 图片全屏放大层：双指缩放 / 单指拖动 / 双击复位 -->
+    <div
+      v-if="zoom.open"
+      class="zoom-overlay"
+      @click.self="closeZoom"
+      @touchstart="onZoomTouchStart"
+      @touchmove.prevent="onZoomTouchMove"
+      @touchend="onZoomTouchEnd"
+      @touchcancel="onZoomTouchEnd"
+    >
+      <img
+        class="zoom-img"
+        :src="zoom.src"
+        alt=""
+        :style="{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` }"
+        @dblclick="resetZoomScale"
+      />
+      <button type="button" class="zoom-close" aria-label="关闭大图" @click="closeZoom">×</button>
     </div>
   </div>
 </template>
@@ -501,7 +533,37 @@ const tabActive = computed(() => {
 
 function switchTab(key) {
   if (key === 'mine') refreshMine()
+  if (key === 'category') loadCategoryCounts()
   view.value = key
+}
+
+/* ---------------------------------------------------------------------------
+ * 分类件数（三个大分类各取 total：三发 limit=1 的 list）
+ * ------------------------------------------------------------------------- */
+const categoryCounts = ref({ ancient: null, school: null, misc: null })
+let categoryCountsLoading = false
+
+async function loadCategoryCounts() {
+  if (categoryCountsLoading) return
+  categoryCountsLoading = true
+  try {
+    const keys = ['ancient', 'school', 'misc']
+    const results = await Promise.all(
+      keys.map((key) => listFaces({ category: key, limit: 1 })
+        .then((data) => [key, typeof data.total === 'number' ? data.total : null])
+        .catch(() => [key, null]))
+    )
+    const next = { ancient: null, school: null, misc: null }
+    for (const [key, total] of results) next[key] = total
+    categoryCounts.value = next
+  } finally {
+    categoryCountsLoading = false
+  }
+}
+
+function categoryCountText(key) {
+  const n = categoryCounts.value[key]
+  return n === null || n === undefined ? '' : ` · ${n} 件`
 }
 
 /** 打开 refine 三档对比屏（入口：首页「refine 三档色调整」链接）；返回落点固定 home。 */
@@ -731,7 +793,10 @@ async function loadRefine() {
   }
 }
 
-onMounted(loadRefine)
+onMounted(() => {
+  loadRefine()
+  loadCategoryCounts()
+})
 
 function onRefineImgError(event) {
   const img = event && event.currentTarget
@@ -739,6 +804,69 @@ function onRefineImgError(event) {
   img.hidden = true
   const hint = img.parentNode && img.parentNode.querySelector('.refine-img-error')
   if (hint) hint.hidden = false
+}
+
+/* ---------------------------------------------------------------------------
+ * 详情图全屏放大（双指缩放 / 单指拖动 / 双击复位）
+ * ------------------------------------------------------------------------- */
+const zoom = ref({ open: false, src: '', scale: 1, x: 0, y: 0 })
+let zoomGesture = null
+
+function openZoom() {
+  const item = detailItem.value
+  if (!item) return
+  const src = sealImageUrl(item.image_asset, 800)
+  if (!src) return
+  zoom.value = { open: true, src, scale: 1, x: 0, y: 0 }
+}
+
+function closeZoom() {
+  zoom.value = { open: false, src: '', scale: 1, x: 0, y: 0 }
+  zoomGesture = null
+}
+
+function resetZoomScale() {
+  zoom.value = { ...zoom.value, scale: 1, x: 0, y: 0 }
+}
+
+function touchDistance(a, b) {
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+}
+
+function onZoomTouchStart(event) {
+  const touches = event.touches
+  if (touches.length >= 2) {
+    zoomGesture = { mode: 'pinch', startDist: touchDistance(touches[0], touches[1]) || 1, startScale: zoom.value.scale }
+  } else if (touches.length === 1) {
+    zoomGesture = { mode: 'pan', sx: touches[0].clientX, sy: touches[0].clientY, ox: zoom.value.x, oy: zoom.value.y }
+  }
+}
+
+function onZoomTouchMove(event) {
+  const touches = event.touches
+  const g = zoomGesture
+  if (!g) return
+  if (g.mode === 'pinch' && touches.length >= 2) {
+    const dist = touchDistance(touches[0], touches[1]) || 1
+    const next = Math.min(5, Math.max(1, g.startScale * (dist / g.startDist)))
+    zoom.value = { ...zoom.value, scale: next }
+  } else if (g.mode === 'pan' && touches.length === 1) {
+    zoom.value = {
+      ...zoom.value,
+      x: g.ox + (touches[0].clientX - g.sx),
+      y: g.oy + (touches[0].clientY - g.sy),
+    }
+  }
+}
+
+function onZoomTouchEnd(event) {
+  // 双指松开后若还剩一指，接续为拖动
+  if (event.touches && event.touches.length === 1) {
+    const t = event.touches[0]
+    zoomGesture = { mode: 'pan', sx: t.clientX, sy: t.clientY, ox: zoom.value.x, oy: zoom.value.y }
+  } else if (!event.touches || event.touches.length === 0) {
+    zoomGesture = null
+  }
 }
 </script>
 
@@ -813,6 +941,10 @@ function onRefineImgError(event) {
   transition: background var(--t-fast);
 }
 .cat-btn:hover { background: var(--brand-d); border-color: var(--brand-d); }
+.cat-count { font-size: var(--fs-12); opacity: .82; letter-spacing: var(--ls-2); }
+.cat-rule {
+  font-size: var(--fs-11); color: var(--faint); line-height: var(--lh-ui); margin: 0;
+}
 .cat-shake {
   margin-top: var(--sp-5); background: none; border: 0; color: var(--ink-4);
   font-family: inherit; font-size: var(--fs-13); cursor: pointer; text-align: center;
@@ -943,7 +1075,8 @@ function onRefineImgError(event) {
   position: relative; background: var(--brand-soft); border-radius: var(--radius);
   display: flex; align-items: center; justify-content: center; padding: var(--sp-5);
 }
-.detail-figure img { max-width: 100%; max-height: 260px; object-fit: contain; }
+.detail-figure img { max-width: 100%; max-height: 260px; object-fit: contain; cursor: zoom-in; }
+.detail-zoom-hint { font-size: var(--fs-11); color: var(--faint); text-align: center; margin: 0; }
 .fav-btn {
   position: absolute; right: var(--sp-4); top: 50%; transform: translateY(-50%);
   width: 40px; height: 64px; display: flex; align-items: center; justify-content: center;
@@ -1003,4 +1136,21 @@ function onRefineImgError(event) {
   font-size: var(--fs-12); color: var(--muted); letter-spacing: var(--ls-2);
 }
 .refine-img-error { color: var(--brand); font-size: var(--fs-13); padding: var(--sp-6) 0; text-align: center; }
+
+/* ── 详情图全屏放大层 ───────────────────────────────────── */
+.zoom-overlay {
+  position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .88);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  touch-action: none;
+}
+.zoom-img {
+  max-width: 100vw; max-height: 100vh; max-height: 100dvh;
+  transform-origin: center center; will-change: transform;
+  user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
+}
+.zoom-close {
+  position: absolute; top: var(--sp-5); right: var(--sp-5);
+  width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, .22); color: #fff; font-size: 20px; line-height: 1;
+}
 </style>

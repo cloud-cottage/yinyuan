@@ -195,7 +195,11 @@ function buildFixture() {
     faceRow({ fid: 'f08', sealId: 's5', sealName: '当代印', dynasty: '當代', sealClass: '姓名印', author: '佚名', textLen: 2 }),
     // q 匹配：seal_name / transcription 含「潘」
     faceRow({ fid: 'f09', sealId: 's6', sealName: '潘天寿印', transcription: '潘', dynasty: '清初', author: '潘天寿', textLen: 1 }),
-    faceRow({ fid: 'f10', sealId: 's6', sealName: '无关印', transcription: '无关', dynasty: '清初', author: '赵之谦', textLen: 2 })
+    faceRow({ fid: 'f10', sealId: 's6', sealName: '无关印', transcription: '无关', dynasty: '清初', author: '赵之谦', textLen: 2 }),
+    // misc：朝代与大類均未定 ⇒ 归雜項（唯一 misc 行）
+    faceRow({ fid: 'f11', sealId: 's7', sealName: '未分类印', transcription: '未分类', dynasty: '', sealClass: '', author: '', textLen: 3 }),
+    // 冲突口径：朝代 戰國（古璽组）而大類标 流派印 ⇒ 以朝代为准、只归 ancient（不进 school）
+    faceRow({ fid: 'f12', sealId: 's8', sealName: '战国流派印', transcription: '战国', dynasty: '戰國', sealClass: '流派印', author: '', textLen: 2 })
   ])
   fake.seed('xiai_images', [
     // refine-v1 三档成品行（source = `refine-v1:<base>:<tier>`；_id = img-<sha16> 词形）
@@ -277,22 +281,28 @@ async function main() {
     ok('item 恰 13 键', list.body.data.items.every((item) => Object.keys(item).length === 13))
     eq('limit 缺省 24', list.body.data.limit, 24)
     eq('offset 缺省 0', list.body.data.offset, 0)
-    eq('total = 9（10 行 - 1 空 face_image_id）', list.body.data.total, 9)
+    eq('total = 11（12 行 - 1 空 face_image_id）', list.body.data.total, 11)
 
     section('category 三态')
     const ancient = await request(port, '/api/test-data?op=list&category=ancient')
-    eq('category=ancient total=2', ancient.body.data.total, 2)
+    eq('category=ancient total=3', ancient.body.data.total, 3)
+    ok('戰國+流派印 行只归 ancient（不在 school）',
+      ancient.body.data.items.some((it) => it.fid === 'f12'))
     const school = await request(port, '/api/test-data?op=list&category=school')
     eq('category=school total=7', school.body.data.total, 7)
+    ok('戰國+流派印 行不进 school', school.body.data.items.every((it) => it.fid !== 'f12'))
     const misc = await request(port, '/api/test-data?op=list&category=misc')
-    eq('category=misc total=5', misc.body.data.total, 5)
+    eq('category=misc total=1（只有朝代与大類均未定的 f11）', misc.body.data.total, 1)
+    eq('category=misc 行 = f11', misc.body.data.items[0] && misc.body.data.items[0].fid, 'f11')
+    ok('三类互斥且全覆盖（ancient+school+misc = total）',
+      ancient.body.data.total + school.body.data.total + misc.body.data.total === list.body.data.total)
     const badCat = await request(port, '/api/test-data?op=list&category=xyz')
     eq('category 非法 ⇒ 400', badCat.status, 400)
     eq('category 非法 reason=INVALID_PARAM', badCat.body.reason, 'INVALID_PARAM')
 
     section('era 三态')
     const eraAnc = await request(port, '/api/test-data?op=list&era=ancient')
-    eq('era=ancient total=2', eraAnc.body.data.total, 2)
+    eq('era=ancient total=3', eraAnc.body.data.total, 3)
     const eraMq = await request(port, '/api/test-data?op=list&era=mingqing')
     eq('era=mingqing total=5', eraMq.body.data.total, 5)
     const eraMod = await request(port, '/api/test-data?op=list&era=modern')
