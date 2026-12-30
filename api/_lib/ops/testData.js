@@ -135,8 +135,12 @@ function str(value) {
   return typeof value === 'string' ? value : ''
 }
 
+/** xiai 侧「无图」哨兵值（占位资产名）：不外发 ⇒ 按空资产处理，前端落 CSS 占位、不发图请求。 */
+const PLACEHOLDER_ASSET = 'img-placeholder-seal-no-image'
+
 function projectItem(row) {
   const textLen = toIntOrNull(row.text_len)
+  const rawAsset = str(row.face_image_id)
   return {
     fid: str(row.fid) || str(row._id),
     seal_id: str(row.sealId) || str(row.stamp_id),
@@ -148,7 +152,7 @@ function projectItem(row) {
     seal_class: str(row.seal_class),
     face_style: str(row.face_style),
     text_len: textLen === null ? null : textLen,
-    image_asset: str(row.face_image_id),
+    image_asset: rawAsset === PLACEHOLDER_ASSET ? '' : rawAsset,
     width_mm: toNumOrNull(row.face_width_mm),
     height_mm: toNumOrNull(row.face_height_mm)
   }
