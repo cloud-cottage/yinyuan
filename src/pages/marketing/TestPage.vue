@@ -1,6 +1,6 @@
 <template>
   <div class="test-page">
-    <p class="test-kicker">Yinyuan 测试 · 内部测试页 · 数据来自 xiai 数据库</p>
+    <p class="test-kicker">Yinyuan 测试 · 内部测试页</p>
 
     <!-- ══════════ 手机视口（375 宽）六屏状态机 ══════════ -->
     <div class="phone-frame">
@@ -330,7 +330,6 @@
                 v-if="sealImageUrl(s.assets[t], 400)"
                 :src="sealImageUrl(s.assets[t], 400)"
                 :alt="`${s.base} ${t}`"
-                loading="lazy"
                 @error="onRefineImgError($event)"
               />
               <div v-else class="img-ph"></div>
