@@ -45,8 +45,7 @@
             雜項<span class="cat-count">{{ categoryCountText('misc') }}</span>
           </button>
           <p class="cat-rule">
-            分类口径（互斥、全覆盖）：<br />
-            古璽 ＝ 朝代先秦～宋元；流派印 ＝ 朝代明清～民國 或 大類标「流派印」；雜項 ＝ 其余（朝代与大類均未定者也归此）。
+            分类口径（互斥、全覆盖）：<b>大類优先</b> —— 古璽 / 流派印 / 雜項；大類为空时按朝代回退（先秦～宋元⇒古璽，明清～民國/當代⇒流派印，其余⇒雜項）。原先 6346 条朝代与大類皆空的印面已统一赋「古璽」。
           </p>
           <button type="button" class="cat-shake" @click="goRandom">摇一摇，随机撷取一枚印章。</button>
         </section>

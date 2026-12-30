@@ -174,23 +174,31 @@ function buildFilters(query, { includeAuthor }) {
   const dynasty = query.get('dynasty') === null ? '' : String(query.get('dynasty')).trim()
   const author = query.get('author') === null ? '' : String(query.get('author')).trim()
 
-  // 三个大分类（古璽 / 流派印 / 雜項）＝ 确定性、互斥、全覆盖（先看朝代，朝代不明再看大類）：
-  //   古璽  = 朝代 ∈ ANCIENT_DYNASTIES（先秦～宋元）
-  //   流派印 = 朝代 ∈ SCHOOL_DYNASTIES（明清～民國/當代） 或（朝代 ∉ 古璽 且 seal_class = '流派印'）
-  //   雜項  = 其余（朝代 ∉ 古璽∪流派印 且 seal_class ≠ '流派印'；含朝代/大類均未定者）
-  if (category.kind === 'ancient') and.push({ dynasty: { $in: ANCIENT_DYNASTIES } })
-  else if (category.kind === 'school')
+  // 三个大分类（古璽 / 流派印 / 雜項）＝ 确定性、互斥、全覆盖：
+  //   **大類（seal_class）优先**（值域封闭三值 古璽 / 流派印 / 雜項；2026-12-30 已把 6346 行朝代/大類皆空的面赋值 `古璽`）；
+  //   大類为空串 `''` 时才按朝代回退（先秦～宋元 ⇒ 古璽；明清～民國/當代 ⇒ 流派印；其余 ⇒ 雜項）。
+  if (category.kind === 'ancient') {
     and.push({
       $or: [
-        { dynasty: { $in: SCHOOL_DYNASTIES } },
-        { dynasty: { $nin: ANCIENT_DYNASTIES }, seal_class: '流派印' }
+        { seal_class: '古璽' },
+        { seal_class: '', dynasty: { $in: ANCIENT_DYNASTIES } }
       ]
     })
-  else if (category.kind === 'misc')
+  } else if (category.kind === 'school') {
     and.push({
-      dynasty: { $nin: [...ANCIENT_DYNASTIES, ...SCHOOL_DYNASTIES] },
-      seal_class: { $ne: '流派印' }
+      $or: [
+        { seal_class: '流派印' },
+        { seal_class: '', dynasty: { $in: SCHOOL_DYNASTIES } }
+      ]
     })
+  } else if (category.kind === 'misc') {
+    and.push({
+      $or: [
+        { seal_class: '雜項' },
+        { seal_class: '', dynasty: { $nin: [...ANCIENT_DYNASTIES, ...SCHOOL_DYNASTIES] } }
+      ]
+    })
+  }
 
   if (era.kind === 'ancient') and.push({ dynasty: { $in: ANCIENT_DYNASTIES } })
   else if (era.kind === 'mingqing') and.push({ dynasty: { $in: MINGQING_DYNASTIES } })
