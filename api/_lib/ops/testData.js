@@ -19,7 +19,6 @@ import { MESSAGES, REASONS, failWith, ok as okEnvelope } from '../respond.js'
 
 const ANCIENT_DYNASTIES = ['商周暨春秋', '戰國', '秦', '漢', '魏晉', '隋唐', '宋元']
 const SCHOOL_DYNASTIES = ['明早中期', '晚明', '清初', '清中期', '晚清', '民國', '新中國', '當代']
-const MINGQING_DYNASTIES = ['明早中期', '晚明', '清初', '清中期', '晚清']
 const MODERN_DYNASTIES = ['民國', '新中國', '當代']
 
 const MAX_Q_LEN = 32
@@ -200,9 +199,26 @@ function buildFilters(query, { includeAuthor }) {
     })
   }
 
-  if (era.kind === 'ancient') and.push({ dynasty: { $in: ANCIENT_DYNASTIES } })
-  else if (era.kind === 'mingqing') and.push({ dynasty: { $in: MINGQING_DYNASTIES } })
-  else if (era.kind === 'modern') and.push({ dynasty: { $in: MODERN_DYNASTIES } })
+  // era 三态（与 category 同口径：大類优先，空串按朝代回退）：
+  //   ancient  ⇒ 古璽 bucket；mingqing ⇒ 流派印 bucket；modern ⇒ 朝代 民國/新中國/當代（时间片）。
+  //   2026-12-30 赋值后 6346 行 dynasty 为空，旧「纯朝代」过滤会让古璽面在搜索里查不到（搜索「坏的」根因之一）。
+  if (era.kind === 'ancient') {
+    and.push({
+      $or: [
+        { seal_class: '古璽' },
+        { seal_class: '', dynasty: { $in: ANCIENT_DYNASTIES } }
+      ]
+    })
+  } else if (era.kind === 'mingqing') {
+    and.push({
+      $or: [
+        { seal_class: '流派印' },
+        { seal_class: '', dynasty: { $in: SCHOOL_DYNASTIES } }
+      ]
+    })
+  } else if (era.kind === 'modern') {
+    and.push({ dynasty: { $in: MODERN_DYNASTIES } })
+  }
 
   if (dynasty !== '') and.push({ dynasty })
   if (author !== '') and.push({ author })

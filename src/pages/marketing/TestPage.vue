@@ -173,7 +173,7 @@
               class="era-tab"
               :class="{ active: listQuery.era === era.key }"
               @click="switchEra(era.key)"
-            >{{ era.label }}</button>
+            >{{ era.label }}{{ eraCountText(era.key) }}</button>
           </div>
 
           <div class="list-body">
@@ -498,13 +498,37 @@ const detailRows = computed(() => {
 /** 详情来源：'search' | 'category' | 'mine'，决定返回落点。 */
 const detailFrom = ref('search')
 
-const listQuery = ref({ q: '', era: 'ancient', category: '', author: '' })
+const listQuery = ref({ q: '', era: '', category: '', author: '' })
 
 const eraTabs = [
+  { key: '', label: '全部' },
   { key: 'ancient', label: '古玺' },
   { key: 'mingqing', label: '明清流派印' },
   { key: 'modern', label: '近现代篆刻' },
 ]
+
+/* era 页签件数（随搜索词变化：每个 era 一发 limit=1 的 list 取 total） */
+const eraCounts = ref({ '': null, ancient: null, mingqing: null, modern: null })
+let eraCountsToken = 0
+
+async function loadEraCounts(q) {
+  const token = ++eraCountsToken
+  const keys = ['', 'ancient', 'mingqing', 'modern']
+  const results = await Promise.all(
+    keys.map((key) => listFaces({ q, era: key, limit: 1 })
+      .then((data) => [key, typeof data.total === 'number' ? data.total : null])
+      .catch(() => [key, null]))
+  )
+  if (token !== eraCountsToken) return
+  const next = { '': null, ancient: null, mingqing: null, modern: null }
+  for (const [key, total] of results) next[key] = total
+  eraCounts.value = next
+}
+
+function eraCountText(key) {
+  const n = eraCounts.value[key]
+  return n === null || n === undefined ? '' : ` ${n}`
+}
 
 const mineTabs = [
   { key: 'favorites', label: '收藏印章' },
@@ -610,11 +634,14 @@ async function loadList() {
 }
 
 function submitSearch() {
-  const q = homeQuery.value.trim()
+  // 首页搜索框与列表页搜索框共用本入口：各自取各自的关键字（旧实现只读首页框，
+  // 列表页回车搜索因此永远拿空串 ⇒ 「搜索是坏的」）。
+  const q = (view.value === 'searchList' ? listQuery.value.q : homeQuery.value).trim()
   if (!q) return
-  listQuery.value = { q, era: 'ancient', category: '', author: '' }
+  listQuery.value = { q, era: view.value === 'searchList' ? listQuery.value.era : '', category: '', author: '' }
   view.value = 'searchList'
   loadList()
+  loadEraCounts(q)
 }
 
 function switchEra(era) {

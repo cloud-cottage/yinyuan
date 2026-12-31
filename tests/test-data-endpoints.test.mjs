@@ -309,8 +309,14 @@ async function main() {
     section('era 三态')
     const eraAnc = await request(port, '/api/test-data?op=list&era=ancient')
     eq('era=ancient total=3', eraAnc.body.data.total, 3)
+    ok('era=ancient 含 大類=古璽 行（f13，赋值后搜索可达）',
+      eraAnc.body.data.items.some((it) => it.fid === 'f13'))
+    ok('era=ancient 不含 大類=流派印 的戰國行（f12 归 mingqing）',
+      eraAnc.body.data.items.every((it) => it.fid !== 'f12'))
     const eraMq = await request(port, '/api/test-data?op=list&era=mingqing')
-    eq('era=mingqing total=6', eraMq.body.data.total, 6)
+    eq('era=mingqing total=7', eraMq.body.data.total, 7)
+    ok('era=mingqing 含 大類=流派印 的戰國行（f12）',
+      eraMq.body.data.items.some((it) => it.fid === 'f12'))
     const eraMod = await request(port, '/api/test-data?op=list&era=modern')
     eq('era=modern total=2', eraMod.body.data.total, 2)
     const badEra = await request(port, '/api/test-data?op=list&era=xyz')
