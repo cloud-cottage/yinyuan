@@ -26,9 +26,6 @@
                 </svg>
               </button>
             </form>
-            <button type="button" class="home-refine-link" @click="openRefine">
-              refine 三档色调整（feicui refine v1） ›
-            </button>
           </div>
         </section>
 
@@ -822,6 +819,9 @@ async function loadRefine() {
 onMounted(() => {
   loadRefine()
   loadCategoryCounts()
+  // refine 三档屏入口已从首页隐藏；内部直达：/test?screen=refine
+  const screen = new URLSearchParams(window.location.search).get('screen')
+  if (screen === 'refine') openRefine()
 })
 
 function onRefineImgError(event) {
@@ -952,12 +952,6 @@ function onZoomTouchEnd(event) {
   background: var(--card); color: var(--brand); border: var(--border-w) solid var(--card);
   border-radius: var(--radius-sm); cursor: pointer;
 }
-.home-refine-link {
-  background: none; border: 0; padding: 0; color: var(--card); opacity: .92;
-  font-family: inherit; font-size: var(--fs-13); letter-spacing: var(--ls-2);
-  text-decoration: underline; cursor: pointer;
-}
-
 /* 屏 2：category（三个深红大按钮） */
 .screen-category { gap: var(--sp-7); }
 .cat-btn {
