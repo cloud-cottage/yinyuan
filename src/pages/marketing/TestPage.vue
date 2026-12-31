@@ -45,7 +45,7 @@
             近现代篆刻<span class="cat-count">{{ categoryCountText('modern') }}</span>
           </button>
           <p class="cat-rule">
-            与查字页 era 页签同一套口径：<b>大類优先</b>（古璽 / 流派印），大類为空按朝代回退；近现代篆刻＝朝代 民國・新中國・當代。原先 6346 条朝代与大類皆空的印面已统一赋「古璽」。
+            与查字页 era 页签同一套口径：<b>大類优先</b>（古璽 / 流派印），大類为空按朝代回退；近现代篆刻＝朝代 民國・新中國・當代。复旦印藏 1567 条已按印人与年代重新划入流派印 / 近现代篆刻。
           </p>
           <button type="button" class="cat-shake" @click="goRandom">摇一摇，随机撷取一枚印章。</button>
         </section>
