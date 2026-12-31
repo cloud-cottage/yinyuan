@@ -103,7 +103,31 @@ function parseCategory(raw) {
   if (value === '') return { kind: 'all' }
   if (value === 'ancient') return { kind: 'ancient' }
   if (value === 'school') return { kind: 'school' }
-  if (value === 'misc') return { kind: 'misc' }
+  if (value === 'modern') return { kind: 'modern' }
+  return null
+}
+
+/** 三个大分类的唯一口径（tab1 大分类、查字页 era 页签共用同一套桶）：
+ *    ancient = 古璽 / school = 流派印 / modern = 近现代篆刻（朝代 民國・新中國・當代）。
+ *    前两桶「大類（seal_class）优先，空串按朝代回退」；modern 是时间片（与 school 可有交集）。 */
+function bucketFilter(kind) {
+  if (kind === 'ancient') {
+    return {
+      $or: [
+        { seal_class: '古璽' },
+        { seal_class: '', dynasty: { $in: ANCIENT_DYNASTIES } }
+      ]
+    }
+  }
+  if (kind === 'school') {
+    return {
+      $or: [
+        { seal_class: '流派印' },
+        { seal_class: '', dynasty: { $in: SCHOOL_DYNASTIES } }
+      ]
+    }
+  }
+  if (kind === 'modern') return { dynasty: { $in: MODERN_DYNASTIES } }
   return null
 }
 
@@ -173,52 +197,13 @@ function buildFilters(query, { includeAuthor }) {
   const dynasty = query.get('dynasty') === null ? '' : String(query.get('dynasty')).trim()
   const author = query.get('author') === null ? '' : String(query.get('author')).trim()
 
-  // 三个大分类（古璽 / 流派印 / 雜項）＝ 确定性、互斥、全覆盖：
-  //   **大類（seal_class）优先**（值域封闭三值 古璽 / 流派印 / 雜項；2026-12-30 已把 6346 行朝代/大類皆空的面赋值 `古璽`）；
-  //   大類为空串 `''` 时才按朝代回退（先秦～宋元 ⇒ 古璽；明清～民國/當代 ⇒ 流派印；其余 ⇒ 雜項）。
-  if (category.kind === 'ancient') {
-    and.push({
-      $or: [
-        { seal_class: '古璽' },
-        { seal_class: '', dynasty: { $in: ANCIENT_DYNASTIES } }
-      ]
-    })
-  } else if (category.kind === 'school') {
-    and.push({
-      $or: [
-        { seal_class: '流派印' },
-        { seal_class: '', dynasty: { $in: SCHOOL_DYNASTIES } }
-      ]
-    })
-  } else if (category.kind === 'misc') {
-    and.push({
-      $or: [
-        { seal_class: '雜項' },
-        { seal_class: '', dynasty: { $nin: [...ANCIENT_DYNASTIES, ...SCHOOL_DYNASTIES] } }
-      ]
-    })
-  }
+  // 三个大分类 ＝ bucketFilter 单一口径（tab1 大分类与查字页 era 页签共用，见 bucketFilter 注释）。
+  const categoryFilter = bucketFilter(category.kind)
+  if (categoryFilter) and.push(categoryFilter)
 
-  // era 三态（与 category 同口径：大類优先，空串按朝代回退）：
-  //   ancient  ⇒ 古璽 bucket；mingqing ⇒ 流派印 bucket；modern ⇒ 朝代 民國/新中國/當代（时间片）。
-  //   2026-12-30 赋值后 6346 行 dynasty 为空，旧「纯朝代」过滤会让古璽面在搜索里查不到（搜索「坏的」根因之一）。
-  if (era.kind === 'ancient') {
-    and.push({
-      $or: [
-        { seal_class: '古璽' },
-        { seal_class: '', dynasty: { $in: ANCIENT_DYNASTIES } }
-      ]
-    })
-  } else if (era.kind === 'mingqing') {
-    and.push({
-      $or: [
-        { seal_class: '流派印' },
-        { seal_class: '', dynasty: { $in: SCHOOL_DYNASTIES } }
-      ]
-    })
-  } else if (era.kind === 'modern') {
-    and.push({ dynasty: { $in: MODERN_DYNASTIES } })
-  }
+  // era：ancient↔古璽、mingqing↔流派印（school 桶）、modern↔近现代篆刻。
+  const eraFilter = bucketFilter(era.kind === 'mingqing' ? 'school' : era.kind)
+  if (eraFilter) and.push(eraFilter)
 
   if (dynasty !== '') and.push({ dynasty })
   if (author !== '') and.push({ author })

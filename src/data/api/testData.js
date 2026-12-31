@@ -47,8 +47,8 @@ export const LIST_DATA_FIELDS = Object.freeze([
   'total', 'limit', 'offset', 'has_more', 'items', 'authors',
 ])
 
-/** category 值域（古璽 / 流派印 / 雜項）。 */
-export const TEST_CATEGORY = Object.freeze({ ANCIENT: 'ancient', SCHOOL: 'school', MISC: 'misc' })
+/** category 值域（古璽 / 流派印 / 近现代篆刻，与查字页 era 页签同一套桶）。 */
+export const TEST_CATEGORY = Object.freeze({ ANCIENT: 'ancient', SCHOOL: 'school', MODERN: 'modern' })
 
 /** era 值域（古玺 / 明清流派印 / 近现代篆刻）。 */
 export const TEST_ERA = Object.freeze({ ANCIENT: 'ancient', MINGQING: 'mingqing', MODERN: 'modern' })

@@ -41,11 +41,11 @@
           <button type="button" class="cat-btn" @click="openCategoryList('school')">
             流派印<span class="cat-count">{{ categoryCountText('school') }}</span>
           </button>
-          <button type="button" class="cat-btn" @click="openCategoryList('misc')">
-            雜項<span class="cat-count">{{ categoryCountText('misc') }}</span>
+          <button type="button" class="cat-btn" @click="openCategoryList('modern')">
+            近现代篆刻<span class="cat-count">{{ categoryCountText('modern') }}</span>
           </button>
           <p class="cat-rule">
-            分类口径（互斥、全覆盖）：<b>大類优先</b> —— 古璽 / 流派印 / 雜項；大類为空时按朝代回退（先秦～宋元⇒古璽，明清～民國/當代⇒流派印，其余⇒雜項）。原先 6346 条朝代与大類皆空的印面已统一赋「古璽」。
+            与查字页 era 页签同一套口径：<b>大類优先</b>（古璽 / 流派印），大類为空按朝代回退；近现代篆刻＝朝代 民國・新中國・當代。原先 6346 条朝代与大類皆空的印面已统一赋「古璽」。
           </p>
           <button type="button" class="cat-shake" @click="goRandom">摇一摇，随机撷取一枚印章。</button>
         </section>
@@ -563,20 +563,20 @@ function switchTab(key) {
 /* ---------------------------------------------------------------------------
  * 分类件数（三个大分类各取 total：三发 limit=1 的 list）
  * ------------------------------------------------------------------------- */
-const categoryCounts = ref({ ancient: null, school: null, misc: null })
+const categoryCounts = ref({ ancient: null, school: null, modern: null })
 let categoryCountsLoading = false
 
 async function loadCategoryCounts() {
   if (categoryCountsLoading) return
   categoryCountsLoading = true
   try {
-    const keys = ['ancient', 'school', 'misc']
+    const keys = ['ancient', 'school', 'modern']
     const results = await Promise.all(
       keys.map((key) => listFaces({ category: key, limit: 1 })
         .then((data) => [key, typeof data.total === 'number' ? data.total : null])
         .catch(() => [key, null]))
     )
-    const next = { ancient: null, school: null, misc: null }
+    const next = { ancient: null, school: null, modern: null }
     for (const [key, total] of results) next[key] = total
     categoryCounts.value = next
   } finally {
@@ -607,7 +607,7 @@ function switchMineTab(key) {
  * 列表（searchList / categoryList 共用）
  * ------------------------------------------------------------------------- */
 const categoryLabel = computed(() => {
-  const map = { ancient: '古璽', school: '流派印', misc: '雜項' }
+  const map = { ancient: '古璽', school: '流派印', modern: '近现代篆刻' }
   return map[listQuery.value.category] || '分类'
 })
 

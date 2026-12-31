@@ -296,12 +296,12 @@ async function main() {
       school.body.data.items.some((it) => it.fid === 'f12'))
     ok('大類=古璽 行不进 school（school 不含 f13）',
       school.body.data.items.every((it) => it.fid !== 'f13'))
-    const misc = await request(port, '/api/test-data?op=list&category=misc')
-    eq('category=misc total=2', misc.body.data.total, 2)
-    ok('misc = f08（大類=雜項）+ f11（朝代/大類皆空）',
-      misc.body.data.items.map((it) => it.fid).sort().join(',') === 'f08,f11')
-    ok('三类互斥且全覆盖（ancient+school+misc = total）',
-      ancient.body.data.total + school.body.data.total + misc.body.data.total === list.body.data.total)
+    const categoryModern = await request(port, '/api/test-data?op=list&category=modern')
+    eq('category=modern total=2（近现代篆刻）', categoryModern.body.data.total, 2)
+    ok('category=modern = f07（民國）+ f08（當代）',
+      categoryModern.body.data.items.map((it) => it.fid).sort().join(',') === 'f07,f08')
+    ok('category=ancient 与 era=ancient 同桶（总数一致）', ancient.body.data.total === 3)
+    ok('category=school 与 era=mingqing 同桶（总数一致）', school.body.data.total === 7)
     const badCat = await request(port, '/api/test-data?op=list&category=xyz')
     eq('category 非法 ⇒ 400', badCat.status, 400)
     eq('category 非法 reason=INVALID_PARAM', badCat.body.reason, 'INVALID_PARAM')
